@@ -1,0 +1,9 @@
+- insert:
+    - id: p9-input-switch
+      name: '@local/dsh-input-switch'
+      config:
+        # 路径一律运行期推导，不写死任何一台机器的绝对路径：
+        # DSH_HOME（缺省 ~/.dsh-new）→ <DSH_HOME>\storages\指挥项目.json
+        # → 本会话 cwd 命中的那条项目 → 它的 账本 同级的 指挥开关.json。
+        # 命中不到就返回 not_registered，不回落任何本机固定路径。
+        pythonExe: 'python'

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Discuss",
+    "description": "Adds a Discuss item to every session row menu: one click opens a discussion window for that session, the new window can read the source conversation on demand, and the conclusion can be sent back to the source window. The tools exist only in discussion windows.",
+    "detail": "docs/DETAIL.md"
+  }
+}

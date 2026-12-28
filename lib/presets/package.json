@@ -1,0 +1,23 @@
+{
+  "name": "@local/dsh-presets-p5",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "P5：预设收档后的两档口径——standard（宿主自带，全量工具）与本包的 worker（员工）：standard 全量减去 handoff、dispatch_stage、accept_stage、goal_event 与四个 Git 总控工具；唯一发送入口 dispatch 不靠 deny，员工按守卫只能向本项目总控发单条 kind:'session' 回执。另带一个预设级工具闸，用于在指定预设里屏蔽宿主级工具。商讨档由 @local/dsh-discuss 提供。",
+  "main": "lib/deny-tools.js",
+  "exports": {
+    ".": "./lib/deny-tools.js",
+    "./deny-tools": "./lib/deny-tools.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "cordis.patch.yml",
+    "lib"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

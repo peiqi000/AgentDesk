@@ -1,0 +1,22 @@
+{
+  "name": "@local/dsh-handoff",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Host 插件：注册 handoff 工具与 /handoff 命令，一次做完换总控五件事——刷新简报、开新总控窗、写账本、给旧总控发停单通知、返回新窗口标签；带 5 分钟交接锁，连点两次不出双总控，开窗失败不改账本。guard.js 是包内 ../dispatch/guard.js 的薄壳，两份代码同属多智能体工作台包，不另装依赖。",
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "minutes.js",
+    "guard.js",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

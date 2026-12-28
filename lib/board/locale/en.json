@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Board entry",
+    "description": "Adds a 「看板」(Board) button to the session title row, the same slot as 「费用明细」 (cost details), that opens the pipeline board in place: stages, current stage highlighted, passed/total, open debts. Every open re-reads the three ledger files.",
+    "detail": "docs/DETAIL.md"
+  }
+}

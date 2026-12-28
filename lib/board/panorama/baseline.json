@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "stage": "P183",
+  "finalDemo": {
+    "file": "指挥全景看板演示.html",
+    "bytes": 863222,
+    "sha256": "FEE1E4A70BB970AD8180948840CD959CBA71AADA2DC97ACEE5855D9F4ADC1561"
+  },
+  "sources": {
+    "template": {
+      "file": "全景看板模板.html",
+      "bytes": 31798,
+      "sha256": "84CAC8E93731C3C5FAF891C80EB7D16C2B4CBB6A29BC939384D60B7A8DFA2962"
+    },
+    "style": {
+      "file": "全景看板样式.css",
+      "bytes": 69912,
+      "sha256": "3804166AD08746C0301F48B7DF0678C02E5A528FDCEF7C3592A5A4D5626BE705"
+    },
+    "script": {
+      "file": "全景看板脚本.js",
+      "bytes": 125109,
+      "sha256": "D0AED39FF33535EBFB06F56B60DDB3A0AB9C0C52919EEE1D4C756170939E99BA"
+    }
+  },
+  "formalAssets": {
+    "template": {
+      "file": "assets/template.html",
+      "bytes": 32156,
+      "sha256": "411F81BD4D17F578806E60544F6C3730F402AE1A6742E23E98F76023B8143A62"
+    },
+    "style": {
+      "file": "assets/style.css",
+      "bytes": 71418,
+      "sha256": "F0585C8282D11F2453CB90C2D9164721B8B37D1AD712110ABB31974C448E01F5"
+    },
+    "script": {
+      "file": "assets/script.js",
+      "bytes": 138297,
+      "sha256": "5C1D6EB94BB88F9A45F86901AFF8A6DB5A1E723AE77EF2BE26114CB3951F132C"
+    }
+  },
+  "transforms": [
+    "模板：保留全部最终 DOM 标识/结构、表头列宽手柄、目标地图/详情栏/弹窗；只替换静态占位数字与正式只读文案，写端点按钮加 disabled，保存按钮禁用。",
+    "样式：首行来源注释改为正式只读说明；原样式第 2 行至末行逐字保留，文末追加 P176 只读禁用/错误态/拒绝态补充规则。",
+    "脚本：保留地图布局与取景、FLIP/连线/300ms 动效、prefers-reduced-motion、列宽相邻让位、要求筛选、目标多选树、分页/搜索/详情等核心函数；移除 REQ_SRC/REQ_OVERRIDE_KEY/reqOverrides 与全部要求覆盖落盘函数。",
+    "脚本数据边界：PREF_KEY 仅保存界面偏好（导航/项目/列宽）；要求弹窗改为只读预览（字段只读，保存禁用，级联勾选不落盘）；新增/停用/启用禁用并显式写待接入；打开员工会话保留待嵌入禁用提示。",
+    "脚本只读适配：目标 root 以已确认 goals 判断占用而非根原话；quote 元数据允许为空；真实账本状态映射到既有状态徽章；回看改用模型 recap（检查点/状态事件）；项目切换清空详情并支持不可读占位错误态。",
+    "P183 模板：恢复「添加要求」可用与弹窗保存按钮可用；要求区文案改为账本授权写入说明；新增 #reqListErr、#reqFormErr、#reqFootHint 三个错误/提示锚点；保留全部最终 DOM 标识与结构，演示还原入口继续隐藏禁用。",
+    "P183 样式：原 P176 样式逐字保留，文末追加正式写入态的列表错误、表单错误换行与可用的要求操作按钮规则。",
+    "P183 脚本：在最终前端上恢复真实新增/编辑/停用/启用/补充说明/关联目标管理；新增 postRequirementSave（同源 POST → 看板路由 → 账本目录 记账.py save-requirement）、adoptBundle/reloadAfterSave（只在成功后用服务端回读 bundle 重画）、toggleRequirementStatus；不恢复任何演示覆盖链路与业务 localStorage。",
+    "P183 关联契约：要求与目标的关联只认 要求.json 每条记录的 关联目标（目标稳定内部 id）；bundle 只读映射为 linkedInternalIds/linkedGoals 并驱动 goals[].requirements；目标树 requirementIds 不再解析、忽略且不回写；弹窗按稳定内部 id 发送选中集合，不扩写父子祖先后代。"
+  ]
+}

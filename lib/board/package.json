@@ -1,0 +1,32 @@
+{
+  "name": "@local/dsh-board",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "桌面端看板入口：会话标题行（与「费用明细」同一槽位）一个「看板」按钮，点一下就地浮出流程看板（现读账本三件套，不跳页、不刷新）",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./panorama": "./panorama/index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "panorama",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "tests",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-ui-conversation"]
+    }
+  }
+}

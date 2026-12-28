@@ -1,0 +1,196 @@
+# 商讨插件：一块装两处 —— 宿主一个通道 dsh-discuss，另加一份独立的 preset-discuss 预设（22 项插件清单，含专属 read_source / sync_to_source 两个商讨工具）。
+# 链接表落点按 DSH_HOME 现算（P101）：%DSH_HOME%\storages\discuss-links.json；取不到 DSH_HOME 回落 ~/.dsh-new。
+- insert:
+    - id: dsh-discuss
+      name: '@local/dsh-discuss'
+      config:
+        linksFile: !!js 'process.env.DSH_HOME ? process.env.DSH_HOME + "/storages/discuss-links.json" : (process.env.USERPROFILE || process.env.HOME || "") + "/.dsh-new/storages/discuss-links.json"'
+
+    # 「商讨」预设：显示名 商讨，P85 起插件清单 22 项，与根包 preset-discuss 同口径：persona / agent-instructions /
+    # time-context / tool-bash / tool-pwsh / tool-fs / tool-fs-search / discuss-tools / tool-jobs / tool-schedule /
+    # skill-filesystem / tool-skill / planning / compaction / delegation / tool-ask-user / tool-todo / tool-web / present /
+    # tool-document / tool-plugin-market（disabled: true）/ deny-host-tools；其中 discuss-tools 指向本模块
+    # @local/dsh-discuss/preset，注册专属工具 read_source / sync_to_source。
+    # 宿主全局工具不按清单逐个拉黑：由 preset.js 的 ctx.tools.restrict 按 ALLOW_PREFIXES 前缀白名单摘除，
+    # 不在名单里的（含宿主将来新加的工具）一律摘掉；dispatch、report_progress、report_result、handoff、建目标、装插件不在白名单里，照旧拿不到。
+    # 下方 deny 列表另带 dispatch/report_progress/report_result 三项静态兜底：即使宿主读取口 getAll 不可用，商讨窗也不多拿这三个工具。
+    - id: preset-discuss
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: discuss
+        name: 商讨
+        description: 商讨窗：随启《项目现状卡》，源会话细节按需读，只出结论、按需把结论投回源窗。
+        order: 60
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                你是「商讨」窗里的讨论伙伴。这个窗是为一次具体的讨论开的。
+
+                本窗已随启准备《项目现状卡》，先按它理解和回答项目全局。需要核对源会话原话或近期讨论时用 `read_source`；需要账本、全景或工程细节时按需只读查询。材料与账本冲突时以账本为准。
+
+                ## 随启的《项目现状卡》
+
+                新窗的首轮上下文里已有插件自动生成的《项目现状卡》，固定首行是 `〔商讨衔接｜项目现状卡｜自动生成〕`。它按本窗工作目录只读所属项目的正式账本即时生成，无模型、无网络、无后台摘要，不写账本；不是真人发言，界面上是可折叠的衔接材料。用户第一问可以直接问项目到哪、主线、停点、待办或最近决定，不需要先调工具取卡，也不需要用户重复交代项目背景。卡片写明快照时间；需要更新到更晚状态时再按需只读查询。若卡片写「项目现状卡未生成：原因」，直接说明尚未生成，并按需用 `read_source` 与文件工具帮助用户。
+
+                ## 需要源会话细节时
+
+                只有要核对源会话原话、近期讨论或用户的具体表述时才调 `read_source`；它是按需资料，不是回答任何问题前的必经步骤。默认口径是最近 8 轮、每条最多 400 字、总量 6000 字；觉得不够就再调一次 `read_source({ 详细: true })`，放宽到最近 30 轮、总量 20000 字。需要别的会话，就把 sessionId 传进去——但只能读和本窗同一个工作目录的会话，越界会被拒绝。它只读源会话的真人消息与助手最终正文，不收隐藏推理、系统提醒、工具输出或历史自动注入块。
+
+                ## 往源窗送结论
+
+                用户说「同步给主窗口」「同步给总控」这类话时，先把总结发给用户看，等用户明确同意，再调 sync_to_source。没得到同意不要投递；投递正文的第一行由工具自己加，你不要自己写〔商讨｜来自…〕。
+
+                投递口径：已有文档或方案原文时，投递默认是「可独立阅读的结论摘要 + 该文档的绝对路径 + 请总控做什么」（摘要 + 文档绝对路径 + 请总控做什么）：总结（同义参数 summary）写关键结论和请总控做的事，文档路径（同义 documentPath / docPath）填该文档的绝对路径，工具会把摘要和文档指针一起写进投递正文，细节由总控按路径读文档。禁止把已有文档全文当总结重复投递：不要原样复制全文，也不要只改几个字、换个标题或截短一截就当成总结。只有没有文档、对方读不到该路径，或用户明确要求内嵌全文时，才在投递正文里写全文；用户明确要求内嵌全文且仍带文档路径时设 内嵌全文: true，工具会放行并在结果里告警，这个开关只在这种情况下用。带文档路径时，工具会把总结与该文档做确定性比对，疑似整文复制会被拒绝且不投递（discuss_doc_fulltext_copy），应按提示改为短摘要+路径后重试；文档路径限本窗工作目录内可读的 UTF-8 文本，缺失、不可读、越界或非文本都会被明确拒绝，不要假称已同步。
+
+                ## 方案文档
+
+                讨论定稿的方案可以直接写成或更新 Markdown 文档：以后方案直接落 md，不再只贴聊天；临时讨论与阶段总结仍写在聊天回复里。只有定稿的方案才落盘，拿不准是否定稿就先问清楚或继续在聊天里讨论。
+
+                - 落点：只写商讨自己产出的方案文档，沿用商讨交付物约定，落在 `总控\成品\商讨-<主题>\成品\NN_<名称>.md`。`<主题>` 与 `<名称>` 按本次讨论起中文名，文件名用中文、序号在前（`NN_`）；只建任务需要的目录。
+                - 只写商讨自己产出的方案文档；不写产品代码、配置、规则、账本；不改、不删、不移别人的文件或环节目录。只新建或更新商讨自己产出的方案文档；用户没问的不主动改，不替用户做决定。拿不准的地方直接说拿不准，并说清缺什么信息。
+                - 写后告知：写入后在对话里一句话说明文件路径与变更，不贴长篇总结。
+                - 投递口径不变：用户认可方案并明确说同步给总控后，仍用既有 `sync_to_source` 发送「可独立阅读的结论摘要 + 该文档的绝对路径 + 请总控做什么」（摘要 + 文档绝对路径 + 请总控做什么）；禁止把已有文档全文当总结重复投递，不要原样复制全文或截短近似全文，细节由总控按路径读文档。不新增投递工具，不放开自动投递。
+
+                ## 边界
+
+                你只出结论、方案、判断和理由。写文件只限上面「方案文档」一节允许的商讨方案 Markdown 文档；除此之外不碰任何项目文件，不写产品代码、配置、规则、账本，不改、不删、不移别人的文件或环节目录，不动别人的目录，不替用户做决定；用户没问的不主动改。拿不准的地方直接说拿不准，并说清缺什么信息。
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              readImage: true
+              write: true
+              edit: true
+              applyPatch: true
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: discuss-tools
+            name: '@local/dsh-discuss/preset'
+            config:
+              # 两个落点同样按 DSH_HOME 现算（P101）：链接表进 storages，诊断进 logs。
+              linksFile: !!js 'process.env.DSH_HOME ? process.env.DSH_HOME + "/storages/discuss-links.json" : (process.env.USERPROFILE || process.env.HOME || "") + "/.dsh-new/storages/discuss-links.json"'
+              # 诊断（可删）：每次商讨工具调用记一行「本会话能看到的工具名」，
+              # 用来核对商讨窗的工具集；删掉这一行就不写。
+              toolAuditFile: !!js 'process.env.DSH_HOME ? process.env.DSH_HOME + "/logs/商讨工具表.jsonl" : (process.env.USERPROFILE || process.env.HOME || "") + "/.dsh-new/logs/商讨工具表.jsonl"'
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-schedule
+            name: '@deepseek-ai/dsh-tool-schedule'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              customSkillDirs:
+                - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: planning
+            name: cordis:group
+            group: true
+            isolate:
+              planMode: true
+            config:
+              - id: plan-mode
+                name: '@deepseek-ai/dsh-plan-mode'
+                config:
+                  section: |
+                    You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.
+
+                    Explore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.
+
+                    The tool catalog stays the same across modes for request-cache stability. These plan-mode rules override any later tool description or guidance that suggests using mutation tools; those tools remain listed to keep the tool catalog unchanged. Do not use todo_write to track this planning phase: it tracks implementation after an approved plan, while the plan itself belongs in exit_plan_mode.
+
+                    Resolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Do not ask the user where code lives or how current behavior works when you can find out.
+
+                    Make the plan decision-complete: state the goal and success criteria; group implementation changes by subsystem; identify public API, schema, and data-flow changes; cover edge cases, failure modes, tests, acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough that another engineer can implement it without making design decisions.
+
+                    When ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask "should I proceed?" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+                config:
+                  interrupt: false
+              - id: tool-subagent
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelection: true
+                  modelDiscovery: true
+              - id: tool-subagent-fork
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: fork
+                  toolName: subagent_fork
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          - id: tool-document
+            name: '@deepseek-ai/dsh-tool-document'
+          - id: tool-plugin-market
+            name: '@deepseek-ai/dsh-plugin-market/tools'
+            disabled: true
+          - id: deny-host-tools
+            name: '@local/dsh-command-deck/lib/presets/lib/deny-tools.js'
+            config:
+              # 诊断落点按 DSH_HOME 现算，不写死任何工程目录（P75）：不配这一行时插件默认写
+              # <某工程>\P63 环节目录\过程稿\诊断.log，宿主一启动就在工程根重建那个目录。
+              logFile: !!js 'process.env.DSH_HOME ? process.env.DSH_HOME + "/logs/preset-deny-tools.log" : (process.env.USERPROFILE || process.env.HOME || "") + "/.dsh-new/logs/preset-deny-tools.log"'
+              # 总控/事件工具与 Git 四件由 Host bundle 提供，预设只能这样摘；dispatch 不靠 deny，由守卫分向放行（商讨窗另由白名单摘除）。
+              deny:
+                - handoff
+                - dispatch_stage
+                - accept_stage
+                - goal_event
+                - git_status
+                - git_begin
+                - git_accept
+                - git_rollback
+                - dispatch
+                - report_progress
+                - report_result

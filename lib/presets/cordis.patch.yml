@@ -1,0 +1,9 @@
+# 本文件不再被加载，只留这段说明（P111 收口）。
+#
+# 为什么留着：P46 时代员工预设曾在这个子包里定义；P59 合包时整档 preset-worker 搬到了本包根的
+# cordis.patch.yml，这里那份就成了第二份副本，且已与根版漂移（根版多一条「文件落点」）。
+# P111 把它收成纯注释：不删文件、不改名，只保证包内不再有第二处 persona 真值。
+#
+# 本包只加载根 cordis.patch.yml（见 package.json 的 dsh.bundle.patch = ./cordis.patch.yml）。
+# 员工预设 preset-worker 定义在根 cordis.patch.yml 的「- id: preset-worker」段里；
+# 改员工提示词、改登记表路径、改工具闸，一律去改根那份，别在这个目录里找。

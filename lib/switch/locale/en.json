@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Composer command switch",
+    "description": "Adds a switch below the composer: orchestrator and normal windows can toggle 「指挥」 (command), worker windows show a read-only 「汇报：开」 (report). The state is this session's key in 账本\\指挥开关.json and survives a page reload.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,9 @@
+- insert:
+    - id: dsh-handoff
+      name: '@local/dsh-handoff'
+      config:
+        preset: 'orchestrator'
+        python: 'python'
+        # logFile / registryFile 不写死：插件按 DSH_HOME 现算
+        # 日志 → %DSH_HOME%\logs\交接-投放.jsonl；登记表 → %DSH_HOME%\storages\指挥项目.json
+        # patch 里要覆盖时再给绝对路径。

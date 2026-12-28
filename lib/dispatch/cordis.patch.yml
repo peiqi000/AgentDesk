@@ -1,0 +1,11 @@
+- insert:
+    - id: dsh-dispatch
+      name: '@local/dsh-dispatch'
+      config:
+        # 日志落点按 DSH_HOME 现算：%DSH_HOME%\logs\指挥-投递.jsonl；取不到 DSH_HOME 回落 ~/.dsh-new。
+        # 行首的 !!js 让宿主 loader 在该插件装载时把这一行当表达式求值（config 里的 !!js 支持）。
+        logFile: !!js 'process.env.DSH_HOME ? process.env.DSH_HOME + "/logs/指挥-投递.jsonl" : (process.env.USERPROFILE || process.env.HOME || "") + "/.dsh-new/logs/指挥-投递.jsonl"'
+        # registryFile 同样不写死：插件 guard.js 默认 %DSH_HOME%\storages\指挥项目.json
+        # 员工窗默认目录：相对工程根；dispatch 的 kind:'new' 没传 cwd 时开进 <工程根>\<employeeDir>。
+        # 相对路径才随工程根走；改成绝对路径也能用，但必须仍在已登记的工程根下。
+        employeeDir: '员工资料'

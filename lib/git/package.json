@@ -1,0 +1,24 @@
+{
+  "name": "@local/dsh-git",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Git G-2/G-3：总控专用的验收点提交与路径限定回退；独立记录文件与只读摘要，不接管账本状态。",
+  "exports": {
+    ".": "./index.js",
+    "./engine": "./engine.js",
+    "./summary": "./summary.js"
+  },
+  "files": [
+    "index.js",
+    "engine.js",
+    "goal.js",
+    "summary.js",
+    "runner.js",
+    "record.js",
+    "guard.js",
+    "paths.js",
+    "README.md",
+    "tests"
+  ]
+}

@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>指挥全景 · 正式账本</title>
+<style>
+/*__STYLE__*/
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><circle cx="5.5" cy="12" r="2.1" fill="#fff"/><circle cx="17.8" cy="5.8" r="1.7" fill="#BFD2FF"/><circle cx="17.8" cy="18.2" r="1.7" fill="#BFD2FF"/><path d="M7.4 11.2 16.2 6.7M7.4 12.8l8.8 4.5" stroke="#BFD2FF" stroke-width="1.5" stroke-linecap="round"/></svg></div>
+      <div class="brand-text"><b>多智能体工作台</b><span>AGENTDESK</span></div>
+    </div>
+    <div class="top-divider"></div>
+    <div class="crumb">
+      <span>项目</span><i>/</i>
+      <div class="project-switch" id="projectSwitch">
+        <button class="project-trigger" id="projectTrigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="projectMenu" title="切换项目">
+          <b id="crumbProject">—</b>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg>
+        </button>
+        <div class="project-menu" id="projectMenu" role="menu" aria-label="切换项目" hidden>
+          <div class="pm-head"><span>切换项目</span><small id="projectMenuCount"></small></div>
+          <div class="pm-list" id="projectList"></div>
+          <div class="pm-foot"><span>↑ ↓ 选择</span><span>Enter 打开</span><span>Esc 关闭</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="top-spacer"></div>
+    <div class="snapshot"><span class="live-dot"></span><span>账本快照</span><b id="snapTime">—</b></div>
+    <div class="avatar" title="项目总控">总</div>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar" id="sidebar" aria-label="看板导航">
+      <div class="side-project">
+        <div class="side-kicker">当前项目</div>
+        <div class="side-project-name"><span id="sideProject">—</span><span class="phase" id="sidePhase">—</span></div>
+        <div class="side-desc" id="sideDesc">—</div>
+      </div>
+      <div class="side-label">工作区</div>
+      <nav class="nav" id="nav" aria-label="看板视图">
+        <button class="nav-btn on" type="button" data-nav="map" aria-current="page" title="目标地图">
+          <svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="2.3"/><circle cx="18" cy="5.8" r="2"/><circle cx="18" cy="18.2" r="2"/><path d="M7.7 11.1l8.4-4.4M7.7 12.9l8.4 4.4"/></svg>
+          <span class="nav-label">目标地图</span><span class="nav-badge" id="navMap">—</span>
+        </button>
+        <button class="nav-btn" type="button" data-nav="stages" title="全部环节">
+          <svg viewBox="0 0 24 24"><path d="M8.5 6.5h11M8.5 12h11M8.5 17.5h11"/><circle cx="4.7" cy="6.5" r="1.05" fill="currentColor" stroke="none"/><circle cx="4.7" cy="12" r="1.05" fill="currentColor" stroke="none"/><circle cx="4.7" cy="17.5" r="1.05" fill="currentColor" stroke="none"/></svg>
+          <span class="nav-label">全部环节</span><span class="nav-badge" id="navStages">—</span>
+        </button>
+        <button class="nav-btn" type="button" data-nav="requirements" title="长期要求">
+          <svg viewBox="0 0 24 24"><path d="M7 4.5h10a1.5 1.5 0 0 1 1.5 1.5v12A1.5 1.5 0 0 1 17 19.5H7A1.5 1.5 0 0 1 5.5 18V6A1.5 1.5 0 0 1 7 4.5z"/><path d="M8.5 9.2h7M8.5 12.4h7M8.5 15.6h4.5"/></svg>
+          <span class="nav-label">长期要求</span><span class="nav-badge" id="navReqs">—</span>
+        </button>
+        <button class="nav-btn" type="button" data-nav="debts" title="待处理">
+          <svg viewBox="0 0 24 24"><path d="M12 4.2 20.1 18.4H3.9L12 4.2z"/><path d="M12 9.3v4.3"/><circle cx="12" cy="15.9" r=".8" fill="currentColor" stroke="none"/></svg>
+          <span class="nav-label">待处理</span><span class="nav-badge" id="navDebts">—</span>
+        </button>
+        <button class="nav-btn" type="button" data-nav="decisions" title="决策记录">
+          <svg viewBox="0 0 24 24"><path d="M6.5 4.5h8l3.5 3.5v11.5h-11.5V4.5z"/><path d="M14.2 4.5V8h3.6M9.3 12h5.4M9.3 15.2h5.4"/></svg>
+          <span class="nav-label">决策记录</span><span class="nav-badge" id="navDecisions">—</span>
+        </button>
+        <button class="nav-btn" type="button" data-nav="recap" title="回看与动态">
+          <svg viewBox="0 0 24 24"><path d="M4.3 12a7.7 7.7 0 1 0 2.1-5.3"/><path d="M4.2 4.8v3.6h3.6M12 8v4.4l3 1.8"/></svg>
+          <span class="nav-label">回看与动态</span><span class="nav-badge">近期</span>
+        </button>
+        <button class="nav-btn" type="button" data-nav="planTree" title="计划树">
+          <svg viewBox="0 0 24 24"><path d="M4.5 6.2h11M7.5 12h12M4.5 17.8h9"/><circle cx="17.5" cy="6.2" r="1.4" fill="currentColor" stroke="none"/><circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="15.5" cy="17.8" r="1.4" fill="currentColor" stroke="none"/></svg>
+          <span class="nav-label">计划树</span><span class="nav-badge" id="navPlanTree">—</span>
+        </button>
+        <button class="nav-btn" type="button" data-nav="usage" title="用量与费用">
+          <svg viewBox="0 0 24 24"><path d="M5 18.5V12M10 18.5V7M15 18.5v-9M20 18.5V4.5"/><path d="M3.5 20.5h17"/></svg>
+          <span class="nav-label">用量与费用</span><span class="nav-badge" id="navUsage">—</span>
+        </button>
+      </nav>
+      <div class="side-foot">
+        <div class="side-note"><b>一个页面，所有视图</b><span>左侧切换视图，点击内容在右侧就地展开；账本事实来自真实账本，目标树只取本项目正式确认文件；长期要求可由总控在页内保存。</span></div>
+        <button class="rail-toggle" id="railBtn" type="button" aria-controls="sidebar" aria-expanded="true" title="收起左侧导航">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.3"/><path d="M8.5 4.5v15"/><path class="rail-arrow" d="m16.2 9.3-2.6 2.7 2.6 2.7"/></svg>
+          <span class="rail-toggle-label">收起导航</span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="content" id="content">
+      <div class="view-host" id="viewHost">
+
+        <!-- 目标地图 -->
+        <section class="view view-map active" id="view-map" data-view-panel="map" aria-label="目标地图">
+          <div class="view-head">
+            <div class="view-title">
+              <span class="eyebrow">目标视图</span>
+              <h1>目标地图</h1>
+              <p id="mapDesc">目标来自正式确认的目标树；编号按父子关系与创建时间派生。没有目标树时如实显示未建立。</p>
+            </div>
+            <div class="view-actions">
+              <button class="btn collapse-all" id="collapseAll" type="button" hidden>收起全部展开</button>
+              <button class="btn primary" id="mainToggle" type="button" aria-expanded="false"><span class="chev">▸</span><span id="mainToggleLabel">展开当前主线 G5.4</span></button>
+            </div>
+          </div>
+            <div class="stage" id="stage">
+              <div class="canvas-chip"><i></i><b id="canvasChipStrong">正式目标树</b><span>· 仅显示已确认目标</span></div>
+              <div class="map-blank" id="mapBlank" hidden>
+                <div class="mb-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="2.3"/><circle cx="18" cy="5.8" r="2"/><circle cx="18" cy="18.2" r="2"/><path d="M7.7 11.1l8.4-4.4M7.7 12.9l8.4 4.4"/></svg></div>
+                <div class="mb-kicker">目标地图 · 尚未建立</div>
+                <h2 id="mapBlankTitle">正在读取目标树</h2>
+                <p id="mapBlankText"></p>
+                <div class="mb-stats" id="mapBlankStats"></div>
+                <div class="mb-actions" id="mapBlankActions"></div>
+              </div>
+              <div id="world">
+              <svg id="edges" width="2400" height="2400" aria-hidden="true"></svg>
+              <div id="nodes"></div>
+            </div>
+            <div class="legend" id="legend" role="group" aria-label="按状态筛选目标"></div>
+            <div class="controls" role="group" aria-label="画布缩放">
+              <button class="ctrl-btn" id="zoomOut" type="button" title="缩小" aria-label="缩小">−</button>
+              <span class="zoom-label" id="zoomLabel">100%</span>
+              <button class="ctrl-btn" id="zoomIn" type="button" title="放大" aria-label="放大">＋</button>
+              <button class="ctrl-btn text" id="fitBtn" type="button" title="缩小到显示整张目标图，方便继续展开其他目标">适合屏幕</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 全部环节 -->
+        <section class="view" id="view-stages" data-view-panel="stages" aria-label="全部环节">
+          <div class="view-head">
+            <div class="view-title">
+              <span class="eyebrow">执行明细</span>
+              <h1>全部环节</h1>
+              <p>每一单员工任务都在这里：属于哪个目标、谁在做、做到哪。点一行看完整信息。</p>
+            </div>
+          </div>
+          <div class="stat-strip" id="stageStats">
+            <div class="stat-cell"><b id="stTotal">—</b><span>全部环节</span></div>
+            <div class="stat-cell pass"><b id="stPass">—</b><span>已通过</span></div>
+            <div class="stat-cell active"><b id="stSent">—</b><span>进行中</span></div>
+            <div class="stat-cell void"><b id="stVoid">—</b><span>作废 · 保留历史</span></div>
+            <div class="stat-cell warn"><b id="stReturns">—</b><span>有过退回的环节</span></div>
+          </div>
+          <div class="panel fill">
+            <div class="toolbar">
+              <div class="searchbox">
+                <svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.2"/><path d="M15.4 15.4 20 20"/></svg>
+                <input id="stageSearch" type="search" placeholder="搜环节号、名称或窗口" aria-label="搜索环节">
+                <button class="search-clear" type="button" data-clear="stageSearch" aria-label="清空搜索">✕</button>
+              </div>
+              <div class="segmented" id="stageFilters" role="group" aria-label="按状态筛选环节">
+                <button class="seg-btn on" type="button" data-stage-filter="all">全部</button>
+                <button class="seg-btn" type="button" data-stage-filter="pass">已通过</button>
+                <button class="seg-btn" type="button" data-stage-filter="sent">进行中</button>
+                <button class="seg-btn" type="button" data-stage-filter="void">作废</button>
+                <button class="seg-btn" type="button" data-stage-filter="returned">有退回</button>
+              </div>
+              <select class="selectbox" id="stageGoalFilter" aria-label="按所属目标筛选"><option value="all">全部目标</option></select>
+              <button class="col-reset-btn" id="stageColReset" type="button" title="当前为默认列宽；拖动表头列边线可调宽" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16M8 5v14M16 5v14"/></svg><span>重置列宽</span></button>
+              <span class="result-count" id="stageCount"></span>
+            </div>
+            <div class="table-scroll" id="stageScroller">
+              <div class="table-inner" id="stageTable">
+                <div class="table-head" id="stageHead" role="row">
+                  <span class="th-cell" role="columnheader" data-col="0"><span class="th-text">环节</span><span class="col-resizer" role="separator" tabindex="0" aria-orientation="vertical" aria-label="调整「环节」列宽，左右拖动让相邻列让位" data-col-resizer="0" title="拖动边界，相邻列自动让位；← → 微调，双击还原此列"></span></span>
+                  <span class="th-cell" role="columnheader" data-col="1"><span class="th-text">名称</span><span class="col-resizer" role="separator" tabindex="0" aria-orientation="vertical" aria-label="调整「名称」列宽，左右拖动让相邻列让位" data-col-resizer="1" title="拖动边界，相邻列自动让位；← → 微调，双击还原此列"></span></span>
+                  <span class="th-cell" role="columnheader" data-col="2"><span class="th-text">状态</span><span class="col-resizer" role="separator" tabindex="0" aria-orientation="vertical" aria-label="调整「状态」列宽，左右拖动让相邻列让位" data-col-resizer="2" title="拖动边界，相邻列自动让位；← → 微调，双击还原此列"></span></span>
+                  <span class="th-cell" role="columnheader" data-col="3"><span class="th-text">所属目标</span><span class="col-resizer" role="separator" tabindex="0" aria-orientation="vertical" aria-label="调整「所属目标」列宽，左右拖动让相邻列让位" data-col-resizer="3" title="拖动边界，相邻列自动让位；← → 微调，双击还原此列"></span></span>
+                  <span class="th-cell" role="columnheader" data-col="4"><span class="th-text">开窗日期</span><span class="col-resizer" role="separator" tabindex="0" aria-orientation="vertical" aria-label="调整「开窗日期」列宽，左右拖动让相邻列让位" data-col-resizer="4" title="拖动边界，相邻列自动让位；← → 微调，双击还原此列"></span></span>
+                  <span class="th-cell" role="columnheader" data-col="5"><span class="th-text">最近动作</span><span class="col-resizer" role="separator" tabindex="0" aria-orientation="vertical" aria-label="调整「最近动作」列宽，左右拖动让相邻列让位" data-col-resizer="5" title="拖动边界，相邻列自动让位；← → 微调，双击还原此列"></span></span>
+                  <span class="th-cell" role="columnheader" data-col="6"><span class="th-text">退回</span><span class="col-resizer" role="separator" tabindex="0" aria-orientation="vertical" aria-label="调整「退回」列宽，左右拖动让相邻列让位" data-col-resizer="6" title="拖动边界，相邻列自动让位；← → 微调，双击还原此列"></span></span>
+                  <span class="th-cell" role="columnheader" data-col="7"><span class="th-text">员工窗口</span></span>
+                </div>
+                <div class="table-body" id="stageRows" role="list" aria-label="环节明细"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 长期要求 -->
+        <section class="view" id="view-requirements" data-view-panel="requirements" aria-label="长期要求">
+          <div class="view-head">
+            <div class="view-title">
+              <span class="eyebrow">约束与偏好 · 可管理</span>
+              <h1>长期要求</h1>
+              <p>每条要求显式归属全局、指定目标或指定任务三类之一，再按约束档位分组。短规则用于每轮注入，要求原文完整存档不改写；停用/启用等写操作经账本目录 记账.py 校验并原子落盘。</p>
+            </div>
+            <div class="view-actions">
+              <button class="btn" id="reqResetDemo" type="button" hidden disabled title="演示用还原入口不进入正式页；要求只经账本写入与状态迁移">还原（不进入正式页）</button>
+              <button class="btn primary" id="reqAddBtn" type="button" title="新增一条长期要求：经账本目录 记账.py 校验并原子落盘"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>添加要求</span></button>
+            </div>
+          </div>
+          <div class="stat-strip">
+            <div class="stat-cell"><b id="reqTotal">—</b><span>全部要求</span></div>
+            <div class="stat-cell pass"><b id="reqActive">—</b><span>生效中</span></div>
+            <div class="stat-cell"><b id="reqGlobal">—</b><span>全局适用</span></div>
+            <div class="stat-cell"><b id="reqScoped">—</b><span>目标专属</span></div>
+            <div class="stat-cell"><b id="reqTaskScoped">—</b><span>任务专属</span></div>
+            <div class="stat-cell must"><b id="reqMust">—</b><span>必须遵循</span></div>
+            <div class="stat-cell should"><b id="reqShould">—</b><span>应当遵循</span></div>
+            <div class="stat-cell may"><b id="reqMay">—</b><span>可以遵循</span></div>
+          </div>
+          <div class="panel fill">
+            <div class="toolbar">
+              <div class="searchbox">
+                <svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.2"/><path d="M15.4 15.4 20 20"/></svg>
+                <input id="reqSearch" type="search" placeholder="搜短规则、要求原文、编号或关联目标" aria-label="搜索长期要求">
+                <button class="search-clear" type="button" data-clear="reqSearch" aria-label="清空搜索">✕</button>
+              </div>
+              <span class="result-count" id="reqCount"></span>
+            </div>
+            <div class="req-filterbar" aria-label="长期要求筛选">
+              <div class="rf-group"><span class="rf-label">范围</span><div class="segmented" id="reqScopeFilter" role="group" aria-label="按适用范围筛选">
+                <button class="seg-btn on" type="button" data-req-scope="all">全部</button>
+                <button class="seg-btn" type="button" data-req-scope="global">全局适用</button>
+                <button class="seg-btn" type="button" data-req-scope="scoped">目标专属</button>
+                <button class="seg-btn" type="button" data-req-scope="task">任务专属</button>
+              </div></div>
+              <span class="rf-sep" aria-hidden="true"></span>
+              <div class="rf-group"><span class="rf-label">受众</span><div class="segmented" id="reqAudienceFilter" role="group" aria-label="按受众筛选（每轮注入对象）">
+                <button class="seg-btn on" type="button" data-req-audience="all">全部</button>
+                <button class="seg-btn" type="button" data-req-audience="总控">总控</button>
+                <button class="seg-btn" type="button" data-req-audience="员工">员工</button>
+                <button class="seg-btn" type="button" data-req-audience="商讨窗">商讨窗</button>
+              </div></div>
+              <span class="rf-sep" aria-hidden="true"></span>
+              <div class="rf-group"><span class="rf-label">档位</span><div class="segmented" id="reqStrengthFilter" role="group" aria-label="按约束档位筛选">
+                <button class="seg-btn on" type="button" data-req-strength="all">全部</button>
+                <button class="seg-btn" type="button" data-req-strength="必须">必须</button>
+                <button class="seg-btn" type="button" data-req-strength="应当">应当</button>
+                <button class="seg-btn" type="button" data-req-strength="可以">可以</button>
+              </div></div>
+              <span class="rf-sep" aria-hidden="true"></span>
+              <div class="rf-group"><span class="rf-label">状态</span><div class="segmented" id="reqStatusFilter" role="group" aria-label="按要求状态筛选">
+                <button class="seg-btn on" type="button" data-req-status="all">全部</button>
+                <button class="seg-btn" type="button" data-req-status="生效">生效</button>
+                <button class="seg-btn" type="button" data-req-status="停用">停用</button>
+                <button class="seg-btn" type="button" data-req-status="已被取代">已被取代</button>
+              </div></div>
+            </div>
+            <div class="rd-error req-list-err" id="reqListErr" role="alert" hidden></div>
+            <div class="req-list" id="reqList"></div>
+          </div>
+        </section>
+
+        <!-- 待处理 -->
+        <section class="view" id="view-debts" data-view-panel="debts" aria-label="待处理">
+          <div class="view-head">
+            <div class="view-title">
+              <span class="eyebrow">遗留与风险</span>
+              <h1>待处理</h1>
+              <p>还没清掉的旧问题、局部限制和后续动作。按所属目标分组，可与分级、搜索一起筛选；它们不被藏起来，也不会被当成已经修好。</p>
+            </div>
+          </div>
+          <div class="stat-strip">
+            <div class="stat-cell"><b id="debtTotal">—</b><span>未清待处理</span></div>
+            <div class="stat-cell mid"><b id="debtMid">—</b><span>中 · 优先留意</span></div>
+            <div class="stat-cell void"><b id="debtLow">—</b><span>低</span></div>
+            <div class="stat-cell"><b id="debtNone">—</b><span>未分级</span></div>
+            <div class="stat-cell"><b id="debtHigh">—</b><span>高</span></div>
+          </div>
+          <div class="panel fill">
+            <div class="toolbar">
+              <div class="searchbox">
+                <svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.2"/><path d="M15.4 15.4 20 20"/></svg>
+                <input id="debtSearch" type="search" placeholder="搜编号、标题、影响、下一步、环节或目标" aria-label="搜索待处理">
+                <button class="search-clear" type="button" data-clear="debtSearch" aria-label="清空搜索">✕</button>
+              </div>
+              <div class="segmented" id="debtFilters" role="group" aria-label="按分级筛选待处理">
+                <button class="seg-btn on" type="button" data-debt-filter="all">全部</button>
+                <button class="seg-btn" type="button" data-debt-filter="中">中</button>
+                <button class="seg-btn" type="button" data-debt-filter="低">低</button>
+                <button class="seg-btn" type="button" data-debt-filter="未分级">未分级</button>
+              </div>
+              <span class="result-count" id="debtCount"></span>
+            </div>
+            <div class="record-filterbar" aria-label="按目标分类待处理">
+              <span class="rec-filter-title">目标分类</span>
+              <div class="goal-select" data-goal-select="debt">
+                <button class="goal-select-trigger" id="debtGoalTrigger" type="button" aria-haspopup="tree" aria-expanded="false" aria-controls="debtGoalMenu">
+                  <svg class="gs-tree-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="2.3"/><circle cx="18" cy="5.8" r="2"/><circle cx="18" cy="18.2" r="2"/><path d="M7.7 11.1l8.4-4.4M7.7 12.9l8.4 4.4"/></svg>
+                  <span class="gs-trigger-label" id="debtGoalTriggerLabel">全部目标</span>
+                  <small id="debtGoalTriggerCount">—</small>
+                  <svg class="gs-trigger-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg>
+                </button>
+                <div class="goal-select-menu" id="debtGoalMenu" hidden>
+                  <div class="goal-select-scroll" id="debtGoalTree" role="tree" aria-label="按所属目标筛选待处理"></div>
+                  <div class="goal-select-foot"><span>滚动 / ↑↓ 移动</span><span>→ 展开</span><span>← 收起</span><span>Enter 勾选</span><span>Esc 关闭</span></div>
+                </div>
+              </div>
+              <span class="rec-filter-note">按关联环节所属目标分组</span>
+            </div>
+            <div class="debt-list" id="debtList"></div>
+          </div>
+        </section>
+
+        <!-- 决策记录 -->
+        <section class="view" id="view-decisions" data-view-panel="decisions" aria-label="决策记录">
+          <div class="view-head">
+            <div class="view-title">
+              <span class="eyebrow">决策与来由</span>
+              <h1>决策记录</h1>
+              <p>总控当时依据什么、改了什么、影响了哪里。按目标或按时间查阅完整记录，支持多关键词与日期范围筛选，点开看完整结论。</p>
+            </div>
+          </div>
+          <div class="panel fill">
+            <div class="toolbar dec-toolbar">
+              <div class="searchbox">
+                <svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.2"/><path d="M15.4 15.4 20 20"/></svg>
+                <input id="decSearch" type="search" placeholder="搜编号、日期、批次、结论、影响面、目标或 P/R/D 引用（空格分隔多词）" aria-label="搜索决策记录（空格分隔多关键词，全部命中）">
+                <button class="search-clear" type="button" data-clear="decSearch" aria-label="清空搜索">✕</button>
+              </div>
+              <div class="segmented dec-view-switch" id="decViewFilter" role="group" aria-label="决策记录视图">
+                <button class="seg-btn on" type="button" data-dec-view="goal" aria-pressed="true" title="按正式目标分组查阅">按目标</button>
+                <button class="seg-btn" type="button" data-dec-view="time" aria-pressed="false" title="按日期分组查阅">按时间</button>
+              </div>
+              <div class="segmented dec-dir-switch" id="decDirFilter" role="group" aria-label="日期排序方向" hidden>
+                <button class="seg-btn on" type="button" data-dec-dir="desc" aria-pressed="true" title="日期最新在前">最新在前</button>
+                <button class="seg-btn" type="button" data-dec-dir="asc" aria-pressed="false" title="日期最早在前">最早在前</button>
+              </div>
+              <div class="tag-row" id="decSummaryTags"></div>
+              <span class="result-count" id="decCount"></span>
+            </div>
+            <div class="record-filterbar dec-datebar" aria-label="按日期范围筛选决策记录">
+              <span class="rec-filter-title">日期范围</span>
+              <label class="dec-date-field" for="decStart"><span>起</span><input id="decStart" type="date" autocomplete="off" aria-label="起始日期（包含当天）"></label>
+              <span class="dec-date-sep" aria-hidden="true">至</span>
+              <label class="dec-date-field" for="decEnd"><span>止</span><input id="decEnd" type="date" autocomplete="off" aria-label="结束日期（包含当天）"></label>
+              <button class="dec-reset-btn" id="decReset" type="button" title="清空关键词、日期范围与目标筛选，恢复全部决策">重置筛选</button>
+              <span class="dec-date-error" id="decDateError" role="alert" hidden></span>
+              <span class="rec-filter-note">起止日期都包含当天；同一天始终按 D 编号数值倒序</span>
+            </div>
+            <div class="record-filterbar" aria-label="按目标分类决策记录">
+              <span class="rec-filter-title">目标分类</span>
+              <div class="goal-select" data-goal-select="dec">
+                <button class="goal-select-trigger" id="decGoalTrigger" type="button" aria-haspopup="tree" aria-expanded="false" aria-controls="decGoalMenu">
+                  <svg class="gs-tree-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="2.3"/><circle cx="18" cy="5.8" r="2"/><circle cx="18" cy="18.2" r="2"/><path d="M7.7 11.1l8.4-4.4M7.7 12.9l8.4 4.4"/></svg>
+                  <span class="gs-trigger-label" id="decGoalTriggerLabel">全部目标</span>
+                  <small id="decGoalTriggerCount">—</small>
+                  <svg class="gs-trigger-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 9.5 5 5 5-5"/></svg>
+                </button>
+                <div class="goal-select-menu" id="decGoalMenu" hidden>
+                  <div class="goal-select-scroll" id="decGoalTree" role="tree" aria-label="按目标筛选决策记录"></div>
+                  <div class="goal-select-foot"><span>滚动 / ↑↓ 移动</span><span>→ 展开</span><span>← 收起</span><span>Enter 勾选</span><span>Esc 关闭</span></div>
+                </div>
+              </div>
+              <span class="rec-filter-note">按结论与影响面提到的环节推导，未提到的不强行归类</span>
+            </div>
+            <div class="decision-list" id="decList" data-dec-view="goal" data-dec-dir="desc"></div>
+            <div class="pager" id="decPager" hidden>
+              <span class="pager-info" id="decPageInfo"></span>
+              <div class="pager-btns">
+                <button class="page-btn icon" id="decFirst" type="button" title="第一页" aria-label="第一页">«</button>
+                <button class="page-btn" id="decPrev" type="button">← 上一页</button>
+                <label class="page-jump" for="decPageInput"><span>第</span><input id="decPageInput" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="4" value="1" aria-label="输入页码，按回车跳转"><span>/ <b id="decPageTotal">1</b> 页</span></label>
+                <button class="page-btn" id="decNext" type="button">下一页 →</button>
+                <button class="page-btn icon" id="decLast" type="button" title="最后一页" aria-label="最后一页">»</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 回看与动态 -->
+        <section class="view" id="view-recap" data-view-panel="recap" aria-label="回看与动态">
+          <div class="view-head">
+            <div class="view-title">
+              <span class="eyebrow">回到现在</span>
+              <h1>回看与动态</h1>
+              <p>先看现在到哪、哪些值得留意，再看最近发生了什么。离开一阵回来，从这里接上。</p>
+            </div>
+          </div>
+          <div class="recap-layout">
+            <div class="recap-main">
+              <div class="panel recap-feed">
+              <div class="recap-panel-head"><div><h2>最近动态</h2><span>按时间倒序 · 含计划历史事件</span></div><span class="result-count" id="recapCount"></span></div>
+                <div class="recap-scroll" id="recapFeed"></div>
+              </div>
+            </div>
+            <aside class="recap-side">
+              <div class="recap-card now">
+                <div class="recap-kicker"><i></i>现在</div>
+                <div class="recap-big" id="recapNowBig"></div>
+                <div class="recap-desc" id="recapNowText"></div>
+                <button class="btn soft" type="button" id="recapNowOpen">展开当前主线</button>
+              </div>
+              <div class="recap-card watch">
+                <div class="recap-kicker"><i></i>该留意</div>
+                <div class="recap-big" id="recapWatchBig"></div>
+                <div class="recap-desc" id="recapWatchText"></div>
+                <button class="btn" type="button" id="recapWatchOpen">去看待处理</button>
+              </div>
+              <div class="recap-quiet">回看只展示账本事实：在跑、被退回、仍未清的待处理。状态不会因为这里被看过而改变。</div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- 计划树（计划树界面演示稿的内容区原样并入；只读，数据来自 bundle.planTree 与既有 plans） -->
+        <section class="view" id="view-planTree" data-view-panel="planTree" aria-label="计划树">
+          <div class="pt-content">
+            <div class="view-head">
+              <div class="view-title">
+                <span class="eyebrow">进度视图</span>
+                <h1>计划树</h1>
+                <p>入口是右侧目标树：点父/子目标看一条按目标分行的完整时间线（目标块跟着时间线走，滑到最左缘后固定，分支线连到下级目标）；点最底层目标直接看它的环节。</p>
+              </div>
+            </div>
+
+            <section class="overview" id="overview" aria-label="概览"></section>
+
+            <div class="layout">
+              <div class="main-col">
+                <section class="card timeline-card" aria-label="时间线">
+                  <div class="tl-head" id="tlHead"></div>
+                  <div class="band-region" id="bandRegion"></div>
+                  <div class="band-foot">
+                    <div class="legend" id="planLegend"></div>
+                    <span class="scroll-hint" id="scrollHint" hidden>横向滚动看全部 →</span>
+                  </div>
+                </section>
+
+                <section class="card extra-card" aria-label="计划条目">
+                  <div class="extra-head"><b>计划条目</b><span class="ecnt" id="planItemCount">0</span></div>
+                  <div id="planItems"></div>
+                </section>
+              </div>
+
+              <aside class="side-col">
+                <section class="card tree-card" aria-label="目标树">
+                  <div class="tree-card-head"><b>目标树</b>
+                    <div class="tree-tools"><button type="button" id="treeExpand" title="展开全部">展开</button><button type="button" id="treeCollapse" title="折叠到顶层目标">折叠</button></div>
+                  </div>
+                  <div class="tree" id="tree"></div>
+                  <div class="tree-legend">
+                    <span><i class="tdot active"></i>进行中</span>
+                    <span><i class="tdot done"></i>已达成</span>
+                    <span><i class="tdot abandoned"></i>已放弃</span>
+                    <span><i class="tdot adjusted"></i>已调整</span>
+                    <span>缩进与引导线表示层级</span>
+                    <span>▾ 可展开 · ▸ 已折叠</span>
+                  </div>
+                </section>
+                <section class="card side-goal" id="goalSide" aria-label="当前目标信息"></section>
+              </aside>
+            </div>
+          </div>
+
+          <div class="drawer-mask" id="drawerMask"></div>
+          <aside class="drawer" id="drawer" aria-hidden="true" aria-label="只读详情">
+            <div class="drawer-head">
+              <span class="eyebrow" id="drawerKicker">只读详情</span>
+              <button class="drawer-close" id="drawerClose" type="button" aria-label="关闭">✕</button>
+            </div>
+            <div class="drawer-body" id="drawerBody"></div>
+          </aside>
+        </section>
+
+        <!-- 用量与费用（P319：进入视图时按当前项目经同源只读 GET 按需加载，无写操作） -->
+        <section class="view" id="view-usage" data-view-panel="usage" aria-label="用量与费用">
+          <div class="view-head">
+            <div class="view-title">
+              <span class="eyebrow">Token 与费用 · 只读</span>
+              <h1>用量与费用</h1>
+              <p>当前项目全部可归属会话的 Token 用量与估算费用，可单独查看每个环节与总控会话；切换项目时随之更新。数据只读展示，不写账本、不改设置。</p>
+            </div>
+          </div>
+          <div id="usageView" class="usage-view">
+            <div id="usageUnavailable" class="empty-state data-error" role="alert" aria-live="polite" hidden></div>
+            <div id="usageSummary"></div>
+            <div id="usageMix"></div>
+            <div class="panel fill usage-panel">
+              <div class="toolbar usage-toolbar">
+                <div class="searchbox">
+                  <svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.2"/><path d="M15.4 15.4 20 20"/></svg>
+                  <input id="usageSearch" type="search" placeholder="搜环节号或名称" aria-label="按环节号或名称搜索用量">
+                  <button class="search-clear" type="button" data-clear="usageSearch" aria-label="清空搜索">✕</button>
+                </div>
+                <label class="usage-sort-label" for="usageSort">排序</label>
+                <select class="selectbox" id="usageSort" aria-label="按费用、Token 或调用次数排序">
+                  <option value="cost">费用（高→低）</option>
+                  <option value="tokens">Token（多→少）</option>
+                  <option value="calls">调用次数（多→少）</option>
+                </select>
+                <span class="result-count" id="usageCount"></span>
+              </div>
+              <div id="usageController"></div>
+              <div id="usageUnassigned"></div>
+              <div class="usage-table-scroll" id="usageTable"></div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+
+      <aside id="inspector" aria-label="详情栏">
+        <div class="insp-inner">
+          <div class="insp-head"><span class="insp-eyebrow" id="inspEyebrow">详情</span><button class="insp-close" id="inspClose" type="button" aria-label="关闭详情">✕</button></div>
+          <div class="insp-scroll" id="inspectorBody"></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+  <div id="toast" role="status" aria-live="polite"></div>
+</div>
+
+<dialog class="req-dialog" id="reqDialog" aria-labelledby="reqDialogTitle">
+  <form id="reqForm" novalidate>
+    <header class="rd-head">
+      <div><div class="rd-kicker" id="reqDialogKicker">长期要求 · 新建</div><h2 id="reqDialogTitle">添加要求</h2><p>把长期有效的约束写清楚；短规则用于每轮注入，原文完整存档不改写，两者分开保存。</p></div>
+      <button class="rd-close" id="reqDialogClose" type="button" aria-label="关闭窗口">✕</button>
+    </header>
+    <div class="rd-body">
+      <div class="rd-validate-hint" id="reqFormHint" role="status" hidden></div>
+      <label class="rd-field" for="reqShortRule">
+        <span class="rd-label"><span>短规则 <em>必填</em><span class="rd-purpose">每轮注入用</span></span><small id="reqShortRuleCount">0/40 字</small></span>
+        <input id="reqShortRule" name="reqShortRule" type="text" autocomplete="off" placeholder="用 1–40 字写清每轮注入的精简规则，尽量短，例如：先核原文再报结果。">
+        <span class="rd-help">最多 40 字，尽量短；按 Unicode 码点计（中文、标点、emoji 都算 1 字）；只用于每轮注入，不改写下方原文；不限短规则总字数与条数。</span>
+        <span class="rd-error" id="reqShortRuleErr" hidden></span>
+      </label>
+      <label class="rd-field" for="reqText">
+        <span class="rd-label"><span>要求原文 <em>必填 · 完整存档</em></span><small id="reqTextCount">0 / 300</small></span>
+        <textarea id="reqText" name="reqText" rows="4" placeholder="写清楚希望长期遵守什么，例如：交付前必须人工核对纸面效果；数值通过不等于纸面通过。"></textarea>
+        <span class="rd-error" id="reqTextErr" hidden></span>
+      </label>
+      <fieldset class="rd-fieldset">
+        <legend class="rd-label">约束档位 <em>必选</em></legend>
+        <div class="rd-strengths">
+          <label class="rd-radio"><input type="radio" name="reqStrength" value="必须"><span><b>必须</b><small>硬约束，不能违反</small></span></label>
+          <label class="rd-radio"><input type="radio" name="reqStrength" value="应当" checked><span><b>应当</b><small>默认遵守，偏离要说明</small></span></label>
+          <label class="rd-radio"><input type="radio" name="reqStrength" value="可以"><span><b>可以</b><small>允许采用，视情况选择</small></span></label>
+        </div>
+      </fieldset>
+      <fieldset class="rd-fieldset">
+        <legend class="rd-label">适用范围 <em>必选</em></legend>
+        <div class="rd-scopes">
+          <label class="rd-radio"><input type="radio" name="reqScope" value="global"><span><b>全局适用</b><small>约束全部目标与任务，不绑定某一条</small></span></label>
+          <label class="rd-radio"><input type="radio" name="reqScope" value="scoped"><span><b>指定目标</b><small>只约束选中的目标，可多选</small></span></label>
+          <label class="rd-radio"><input type="radio" name="reqScope" value="task"><span><b>指定任务</b><small>只约束选中的账本任务，可多选</small></span></label>
+        </div>
+        <div class="rd-goals-wrap" id="reqGoalWrap" hidden>
+          <div class="rd-goals-head"><span>关联哪些目标？</span><div><button type="button" data-req-goal-all>全选</button><button type="button" data-req-goal-clear>清空</button></div></div>
+          <div class="rd-goals" id="reqGoalPicker"></div>
+          <span class="rd-error" id="reqGoalErr" hidden></span>
+        </div>
+        <div class="rd-goals-wrap" id="reqTaskWrap" hidden>
+          <div class="rd-goals-head"><span>关联哪些任务？</span><div><button type="button" data-req-task-all>全选未结束</button><button type="button" data-req-task-clear>清空</button></div></div>
+          <div class="rd-goals" id="reqTaskPicker" role="group" aria-label="关联账本任务"></div>
+          <span class="rd-error" id="reqTaskErr" hidden></span>
+        </div>
+      </fieldset>
+      <fieldset class="rd-fieldset" id="reqAudienceFieldset">
+        <legend class="rd-label"><span>受众 <em>必选 · 至少选一个</em></span><small>每轮注入给哪些窗口</small></legend>
+        <div class="rd-audiences" id="reqAudiencePicker" role="group" aria-label="受众（可多选，至少一个）">
+          <label class="rd-aud"><input type="checkbox" name="reqAudience" value="总控"><span><b>总控</b><small>总控窗</small></span></label>
+          <label class="rd-aud"><input type="checkbox" name="reqAudience" value="员工"><span><b>员工</b><small>员工窗</small></span></label>
+          <label class="rd-aud"><input type="checkbox" name="reqAudience" value="商讨窗"><span><b>商讨窗</b><small>商讨窗</small></span></label>
+        </div>
+        <span class="rd-error" id="reqAudienceErr" hidden></span>
+      </fieldset>
+      <div class="rd-grid2">
+        <label class="rd-field" for="reqStatus">
+          <span class="rd-label">当前状态</span>
+          <select id="reqStatus" name="reqStatus"><option value="生效">生效</option><option value="停用">停用</option><option value="已被取代">已被取代</option></select>
+        </label>
+        <label class="rd-field" for="reqNote">
+          <span class="rd-label">补充说明 <small>可选</small></span>
+          <input id="reqNote" name="reqNote" type="text" maxlength="120" placeholder="例如：为什么停用、由哪条要求承接">
+        </label>
+      </div>
+      <div class="rd-preview" id="reqTypePreview"></div>
+    </div>
+    <footer class="rd-foot">
+      <span class="rd-error rd-form-err" id="reqFormErr" role="alert" hidden></span>
+      <span class="rd-foot-hint" id="reqFootHint">保存经账本目录 记账.py 校验并原子落盘；短规则与受众必填；取消、关闭、Esc 或点击遮罩不保存。</span>
+      <div><button class="btn" id="reqCancel" type="button">取消</button><button class="btn primary" id="reqSave" type="submit" title="经账本 记账.py 校验并原子落盘">保存要求</button></div>
+    </footer>
+  </form>
+</dialog>
+
+<dialog class="req-dialog" id="reqRestoreDialog" aria-labelledby="reqRestoreTitle">
+  <form id="reqRestoreForm" novalidate>
+    <header class="rd-head">
+      <div><div class="rd-kicker" id="reqRestoreKicker">自动停用要求的恢复</div><h2 id="reqRestoreTitle">记录用户明确指示</h2><p>因关联对象结束而自动停用的要求，只能凭用户明确指示恢复；总控可代记用户原话与出处。</p></div>
+      <button class="rd-close" id="reqRestoreClose" type="button" aria-label="关闭恢复窗口">✕</button>
+    </header>
+    <div class="rd-body">
+      <input type="hidden" id="reqRestoreId" value="">
+      <label class="rd-field" for="reqRestoreQuote">
+        <span class="rd-label"><span>用户原话 <em>必填</em></span></span>
+        <textarea id="reqRestoreQuote" rows="3" placeholder="例如：恢复 R13，这条继续生效"></textarea>
+      </label>
+      <label class="rd-field" for="reqRestoreRef">
+        <span class="rd-label"><span>消息出处 <em>必填</em></span></span>
+        <input id="reqRestoreRef" type="text" placeholder="例如：本窗用户消息 2026-12-21 20:05">
+      </label>
+      <label class="rd-field" for="reqRestoreReason">
+        <span class="rd-label">恢复原因 <small>可选</small></span>
+        <input id="reqRestoreReason" type="text" placeholder="缺省：用户明确指示恢复">
+      </label>
+      <div class="rd-preview" id="reqRestorePreview">普通启用、看板一键启用或总控自行恢复都无效；恢复只改要求状态，不改目标完成记录。</div>
+    </div>
+    <footer class="rd-foot">
+      <span class="rd-error rd-form-err" id="reqRestoreErr" role="alert" hidden></span>
+      <span class="rd-foot-hint" id="reqRestoreHint">仅本项目总控会话可记录；经账本 记账.py restore-requirement 校验并原子落盘。</span>
+      <div><button class="btn" id="reqRestoreCancel" type="button">取消</button><button class="btn primary" id="reqRestoreSave" type="submit">记录并恢复</button></div>
+    </footer>
+  </form>
+</dialog>
+
+<dialog class="evidence-dialog" id="evidenceDialog" aria-labelledby="evidenceDocTitle">
+  <header class="evidence-head">
+    <div class="evidence-head-text">
+      <div class="evidence-kicker">只读凭据 · 按需读取</div>
+      <h2 id="evidenceDocTitle">验收凭据</h2>
+      <p id="evidenceDocSub"></p>
+    </div>
+    <button class="rd-close" id="evidenceDocClose" type="button" aria-label="关闭只读凭据">✕</button>
+  </header>
+  <div class="evidence-doc-meta" id="evidenceDocMeta"></div>
+  <div class="evidence-doc-body" id="evidenceDocBody"></div>
+  <footer class="evidence-foot"><span>内容来自账本已登记的文件；这里只读展示，不写账本，也不改文件。</span><button class="btn" id="evidenceDocDone" type="button">关闭</button></footer>
+</dialog>
+
+<script>
+const BUNDLE = /*__DATA__*/;
+/*__SCRIPT__*/
+</script>
+</body>
+</html>

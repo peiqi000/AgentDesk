@@ -1,0 +1,5 @@
+# 看板：宿主一条只读路由 /api/p2-board，客户端一个「看板」按钮。
+# 登记表默认取 DSH_HOME\storages\指挥项目.json；换工程只改那份登记表，不改这里。
+- insert:
+    - id: dsh-board
+      name: '@local/dsh-board'

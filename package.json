@@ -1,0 +1,36 @@
+{
+  "name": "@local/dsh-command-deck",
+  "version": "1.6.0",
+  "private": true,
+  "license": "MIT",
+  "description": "多智能体工作台（AgentDesk）：让一个会话当总控、多个会话当员工，派活、收回执、验收、记账，一屏看全。派活 / 交接 / 指挥开关 / 员工预设 / 看板 / 商讨 / Git 验收点七项能力都在本包里（自动验收 v2 按需启用、发布包默认安全关闭），关掉一条全停。",
+  "exports": {
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json",
+    "./lib/*": "./lib/*"
+  },
+  "files": [
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "README.en.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "更新说明.md",
+    "更新指南.md",
+    "lib",
+    "安装"
+  ],
+  "dependencies": {},
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "contract": {
+      "current": 1,
+      "minSupported": 1
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "AgentDesk",
+    "description": "AgentDesk is a multi-agent workbench: turn one session into a controller and the rest into a crew to assign work, collect receipts, review results and keep the books on one board. All seven capabilities live in this package (dispatching, handoff, control switch, worker presets, board, discussion and Git acceptance checkpoints); automated acceptance v2 is opt-in and off by default in release builds, and disabling the package turns them all off."
+  }
+}

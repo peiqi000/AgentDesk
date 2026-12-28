@@ -1,0 +1,24 @@
+node_modules/
+__pycache__/
+*.py[cod]
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
+
+# 本机凭据与私有配置
+.env
+.env.*
+.credentials*
+*.pem
+*.key
+*.p12
+*.pfx
+relay-device-credentials.json
+
+# 开发过程资料（不随发布）
+过程稿/
+临时文件/
+待删除/
+lib/过程稿/
+lib/*/过程稿/
