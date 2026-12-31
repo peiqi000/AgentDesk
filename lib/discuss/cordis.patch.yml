@@ -1,4 +1,5 @@
 # 商讨插件：一块装两处 —— 宿主一个通道 dsh-discuss，另加一份独立的 preset-discuss 预设（22 项插件清单，含专属 read_source / sync_to_source 两个商讨工具）。
+# 内部模块 id（如 @local/dsh-discuss、@local/dsh-input-switch 等）保持不变；本包自引用子路径使用新包名 @peiqi000/agentdesk。
 # 链接表落点按 DSH_HOME 现算（P101）：%DSH_HOME%\storages\discuss-links.json；取不到 DSH_HOME 回落 ~/.dsh-new。
 - insert:
     - id: dsh-discuss
@@ -175,7 +176,7 @@
             name: '@deepseek-ai/dsh-plugin-market/tools'
             disabled: true
           - id: deny-host-tools
-            name: '@local/dsh-command-deck/lib/presets/lib/deny-tools.js'
+            name: '@peiqi000/agentdesk/lib/presets/lib/deny-tools.js'
             config:
               # 诊断落点按 DSH_HOME 现算，不写死任何工程目录（P75）：不配这一行时插件默认写
               # <某工程>\P63 环节目录\过程稿\诊断.log，宿主一启动就在工程根重建那个目录。

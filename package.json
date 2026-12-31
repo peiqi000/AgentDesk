@@ -1,9 +1,23 @@
 {
-  "name": "@local/dsh-command-deck",
-  "version": "1.7.0",
-  "private": true,
+  "name": "@peiqi000/agentdesk",
+  "version": "1.7.1",
   "license": "MIT",
-  "description": "多智能体工作台（AgentDesk）：让一个会话当总控、多个会话当员工，派活、收回执、验收、记账，一屏看全。派活 / 交接 / 指挥开关 / 员工预设 / 看板 / 商讨 / Git 验收点七项能力都在本包里（自动验收 v2 按需启用、发布包默认安全关闭），关掉一条全停。",
+  "description": "AgentDesk（多智能体工作台）：让一个会话当总控、多个会话当员工，派活、收回执、验收、记账，一屏看全。派活 / 交接 / 指挥开关 / 员工预设 / 看板 / 商讨 / Git 验收点七项能力都在本包里（自动验收 v2 按需启用、发布包默认安全关闭），关掉一条全停。",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/peiqi000/AgentDesk.git"
+  },
+  "homepage": "https://github.com/peiqi000/AgentDesk#readme",
+  "bugs": {
+    "url": "https://github.com/peiqi000/AgentDesk/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "agentdesk",
+    "multi-agent",
+    "deepseek-harness"
+  ],
   "exports": {
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
@@ -21,7 +35,17 @@
     "更新说明.md",
     "更新指南.md",
     "lib",
-    "安装"
+    "安装",
+    "!**/tests",
+    "!**/tests/**",
+    "!**/过程稿",
+    "!**/过程稿/**",
+    "!**/发单",
+    "!**/发单/**",
+    "!**/回执",
+    "!**/回执/**",
+    "!lib/discuss/任务记录.md",
+    "!.gitignore"
   ],
   "dependencies": {},
   "dsh": {

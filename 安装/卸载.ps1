@@ -1,11 +1,11 @@
 <#
-  多智能体工作台（AgentDesk）· 卸载（@local/dsh-command-deck）
+  AgentDesk（多智能体工作台）· 卸载（@peiqi000/agentdesk）
 
   做四件事：
     1. 从 <DSH_HOME>\profiles\<profile>\package.json 的 dsh.profile.bundles 里去掉本包那一条；
     2. 从同一个文件的 dependencies 里去掉本包那一条；
-    3. 删掉 <DSH_HOME>\profiles\<profile>\node_modules\@local\dsh-command-deck 那条链接（指向别处的不动）；
-    4. 删掉 <DSH_HOME>\plugins\dsh-command-deck（加 -KeepPluginFiles 就留着）。
+    3. 删掉 <DSH_HOME>\profiles\<profile>\node_modules\@peiqi000\agentdesk 那条链接（指向别处的不动）；
+    4. 删掉 <DSH_HOME>\plugins\agentdesk（加 -KeepPluginFiles 就留着）。
   其它插件条目一律不动；账本、会话、工程目录一个不碰。
 
   清单怎么改：先 ConvertFrom-Json 读成对象、删掉本包那两个键，再按原文件的缩进、换行、编码写回。
@@ -29,8 +29,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$PkgName = '@local/dsh-command-deck'
-$PluginDirName = 'dsh-command-deck'
+$PkgName = '@peiqi000/agentdesk'
+$PluginDirName = 'agentdesk'
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 function Write-Step([string]$Text) { Write-Host "== $Text" }
@@ -241,7 +241,7 @@ if ($removedBundle -or $removedDep -or $restoredDep) {
 if (Test-Path $stateFile) { Remove-Item -LiteralPath $stateFile -Force }
 
 # ── 4. node_modules 链接（只删指向本包的，指向别处的不动）
-$scopeDir = Join-Path $profileDir 'node_modules\@local'
+$scopeDir = Join-Path $profileDir 'node_modules\@peiqi000'
 $linkPath = Join-Path $scopeDir $PluginDirName
 $linkTarget = [IO.Path]::GetFullPath($dest)
 if (Test-Path -LiteralPath $linkPath) {

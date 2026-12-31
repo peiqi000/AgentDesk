@@ -1,12 +1,12 @@
 <#
-  多智能体工作台（AgentDesk）· 一键安装（@local/dsh-command-deck）
+  AgentDesk（多智能体工作台）· 一键安装（@peiqi000/agentdesk）
 
   做六件事（顺序：先改清单，再复制包、建链接，中途失败按记录回滚）：
     1. 备份 profile 的 package.json 与 pnpm-lock.yaml（同目录 .bak-<时间戳>）；
     2. 在 <DSH_HOME>\profiles\<profile>\package.json 的 dependencies 里加一条 link: 依赖（已有就更新路径）；
        在同一个文件的 dsh.profile.bundles 里加一条本包条目（已有就不动，不重复）；写完自检，不过就整份写回原样；
-    3. 把本包复制到 <DSH_HOME>\plugins\dsh-command-deck（该目录是链接时先停下，见下）；
-    4. 在 <DSH_HOME>\profiles\<profile>\node_modules\@local\ 下建一条指向本包的链接（Junction）；
+    3. 把本包复制到 <DSH_HOME>\plugins\agentdesk（该目录是链接时先停下，见下）；
+    4. 在 <DSH_HOME>\profiles\<profile>\node_modules\@peiqi000\ 下建一条指向本包的链接（Junction）；
        这个位置被真目录或有文件占着时，改名成 .dirbak-<时间戳> / .filebak-<时间戳> 留着，不删；
     5. 记下装前状态（.指挥台-安装.json），供卸载原样反做；
     6. 在工程根建 员工资料\（环节产物的落点）与 员工资料\.dsh-root（员工规则指令根
@@ -14,8 +14,8 @@
        当前目录确实是工程根（有 AGENTS.md 或 账本\账本.json）时建，别的目录不碰。
 
   两条保护：
-    · <DSH_HOME>\plugins\dsh-command-deck 若是链接（Junction/符号链接），脚本停下、打印它指向哪，
-      要显式加 -Force 才继续；继续前先把那个目录整个备份成 dsh-command-deck.dirbak-<时间戳>。
+    · <DSH_HOME>\plugins\agentdesk 若是链接（Junction/符号链接），脚本停下、打印它指向哪，
+      要显式加 -Force 才继续；继续前先把那个目录整个备份成 agentdesk.dirbak-<时间戳>。
     · 任一步失败，按进门前记下的现场回滚（清单写回、本次新建的链接与目录删掉），并打印「留下了什么」。
 
   其它插件条目一律不动。宿主按 node 解析 bundle，第 4 步那条链接就是「找得到包」的关键。
@@ -47,8 +47,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$PkgName = '@local/dsh-command-deck'
-$PluginDirName = 'dsh-command-deck'
+$PkgName = '@peiqi000/agentdesk'
+$PluginDirName = 'agentdesk'
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 function Write-Step([string]$Text) { Write-Host "== $Text" }
@@ -70,14 +70,14 @@ function Remove-LinkOnly([string]$Path) {
 # ── 0. 定位
 $src = Split-Path $PSScriptRoot -Parent
 if (-not (Test-Path (Join-Path $src 'package.json'))) {
-  throw "找不到包根：$src（安装.ps1 应位于解压后的 dsh-command-deck\安装\ 里）"
+  throw "找不到包根：$src（安装.ps1 应位于解压后的 agentdesk\安装\ 里）"
 }
 $dsh = [IO.Path]::GetFullPath($DshHome)
 $profileDir = Join-Path $dsh "profiles\$Profile"
 $manifest = Join-Path $profileDir 'package.json'
 $lockFile = Join-Path $profileDir 'pnpm-lock.yaml'
 $dest = Join-Path $dsh "plugins\$PluginDirName"
-$scopeDir = Join-Path $profileDir 'node_modules\@local'
+$scopeDir = Join-Path $profileDir 'node_modules\@peiqi000'
 $linkPath = Join-Path $scopeDir $PluginDirName
 $linkTarget = [IO.Path]::GetFullPath($dest)
 

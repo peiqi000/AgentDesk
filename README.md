@@ -4,7 +4,7 @@
 
 > 让一个会话当**总控**、多个会话当**员工**：总控发单派活，员工按单交付，后台自动跑检查、存证并生成自动回执，总控在账本与看板上验收、记账，上下文快满时一键交接给下一任总控。
 
-AgentDesk 是运行在 DeepSeek Harness（DSH）里的多智能体协作插件。装上这一个包，插件管理里只多一个条目 `@local/dsh-command-deck`；派活、交接、指挥开关、员工预设、看板、商讨、Git 验收点七项能力都在里面，关掉这个包七项一起停用。
+AgentDesk 是运行在 DeepSeek Harness（DSH）里的多智能体协作插件。装上这一个包，插件管理里只多一个条目 `@peiqi000/agentdesk`；派活、交接、指挥开关、员工预设、看板、商讨、Git 验收点七项能力都在里面，关掉这个包七项一起停用。
 
 ## 为什么用它
 
@@ -75,9 +75,15 @@ AgentDesk 是运行在 DeepSeek Harness（DSH）里的多智能体协作插件�
 | PowerShell | 5.1 及以上 | 系统自带即可，不需要管理员权限 |
 | Node.js | 20 及以上 | 宿主自带的那套即可，不必另装 |
 | Python | 3.8 及以上 | **只有账本脚本需要**（`安装\账本\`）；不建账本可不装 |
-| 网络 | 安装不需要 | 安装脚本本地复制并建链接；只有兜底参数 `-RunPnpmInstall` 会联网 |
+| 网络 | npm 源安装需要网络 | 离线安装脚本本地复制并建链接；只有兜底参数 `-RunPnpmInstall` 会联网 |
 
-### 从发布 zip 安装（推荐）
+### 从 npm 源安装（推荐）
+
+1. 在 DSH「插件 → 添加插件」里填 `@peiqi000/agentdesk`；或在 profile（`<DSH_HOME>\profiles\<profile>\package.json`）的 `dependencies` 里加 `"@peiqi000/agentdesk": "1.7.1"`，并在 `dsh.profile.bundles` 里加 `@peiqi000/agentdesk`。
+2. 在 profile 目录重装依赖（例如 `pnpm install`），重启宿主。
+3. 自检：设置 → 插件里能看到 `@peiqi000/agentdesk`、**1.7.1** 且已启用；设置页有「AgentDesk」分区；预设列表里有「员工」「商讨」「总控」；总控窗输入框左侧有「指挥」按钮；会话行「⋯」菜单里有「商讨」。
+
+### 从发布 zip 离线安装
 
 1. 把发布 zip 解压到任意目录，例如 `<解压目录>\AgentDesk`，确认这一层有 `package.json`、`cordis.patch.yml`、`README.md`、`README.en.md`、`LICENSE`、`更新说明.md`、`更新指南.md`、`lib\`、`locale\`、`安装\`。
 2. 在 `<解压目录>\AgentDesk\安装\` 里打开 PowerShell：
@@ -86,9 +92,9 @@ AgentDesk 是运行在 DeepSeek Harness（DSH）里的多智能体协作插件�
    powershell -NoProfile -ExecutionPolicy Bypass -File .\安装.ps1
    ```
 
-   脚本会备份 profile 清单，把本包加入 `dependencies` 与 `dsh.profile.bundles`，复制插件到 `<DSH_HOME>\plugins\dsh-command-deck`，在 profile 的 `node_modules\@local\` 下建链接，并在工程根建 `员工资料\`。常用参数：`-DshHome "<DSH 数据目录>"`、`-Profile "<profile 名>"`、`-ProjectRoot "<工程根>"`、`-Force`（插件目录是链接时先备份再装）。`DSH_HOME` 缺省是 `%USERPROFILE%\.dsh-new`。
+   脚本会备份 profile 清单，把本包加入 `dependencies` 与 `dsh.profile.bundles`，复制插件到 `<DSH_HOME>\plugins\agentdesk`，在 profile 的 `node_modules\@peiqi000\` 下建链接，并在工程根建 `员工资料\`。常用参数：`-DshHome "<DSH 数据目录>"`、`-Profile "<profile 名>"`、`-ProjectRoot "<工程根>"`、`-Force`（插件目录是链接时先备份再装）。`DSH_HOME` 缺省是 `%USERPROFILE%\.dsh-new`。
 3. 重启宿主。
-4. 自检：设置 → 插件里能看到 `@local/dsh-command-deck` 且已启用；设置页有「多智能体工作台」分区；预设列表里有「员工」「商讨」「总控」；总控窗输入框左侧有「指挥」按钮；会话行「⋯」菜单里有「商讨」。
+4. 自检：设置 → 插件里能看到 `@peiqi000/agentdesk` 且已启用；设置页有「AgentDesk」分区；预设列表里有「员工」「商讨」「总控」；总控窗输入框左侧有「指挥」按钮；会话行「⋯」菜单里有「商讨」。
 
 也可以让宿主工具 `plugin_manager(action="install_bundle", target="<解压目录>\AgentDesk")` 安装（已装过需先 `remove_bundle`）。完整参数、回滚与卸载说明见 [安装说明](安装/安装说明.md)。
 
@@ -161,14 +167,14 @@ acceptance:
 
 ## 兼容性/契约
 
-- 当前插件版本 **1.7.0**，兼容契约 `current = 1`、`minSupported = 1`，支持契约 `[1, 1]`；契约声明唯一来源是包内 `package.json` 的 `dsh.contract`。
+- 当前插件版本 **1.7.1**，兼容契约 `current = 1`、`minSupported = 1`，支持契约 `[1, 1]`；契约声明唯一来源是包内 `package.json` 的 `dsh.contract`。
 - 账本脚本需要 Python 3.8+，六份脚本与两份规则模板要放在同一目录（`init-project` 会一次放齐）；插件本体只依赖宿主提供的 Node.js 20+ 与 DSH 接口。
 - 升级指南与版本对应表见 [更新指南](更新指南.md)；各版本变更见 [更新说明](更新说明.md)。
 - 契约 1 内只做向后兼容增量；项目以 `账本\插件适配.json` 登记已适配契约，只由本项目总控用 `记账.py set-adapter` 写（`show-adapter` 只读查看）。
 
 ## 常见问题
 
-**安装后插件管理里没有 `@local/dsh-command-deck`。** 确认 `<DSH_HOME>\plugins\dsh-command-deck\package.json` 与 `<DSH_HOME>\profiles\<profile>\node_modules\@local\dsh-command-deck` 都在；缺链接就重跑 `安装.ps1`，仍建不上时在 profile 目录跑一次 `pnpm install`，或安装时加 `-RunPnpmInstall`。再看 `<DSH_HOME>\logs\` 最新日志。
+**安装后插件管理里没有 `@peiqi000/agentdesk`。** npm 源安装先确认 profile 的 `dependencies` 与 `dsh.profile.bundles` 都写着 `@peiqi000/agentdesk`，并已在 profile 目录重装依赖；离线安装确认 `<DSH_HOME>\plugins\agentdesk\package.json` 与 `<DSH_HOME>\profiles\<profile>\node_modules\@peiqi000\agentdesk` 都在，缺链接就重跑 `安装.ps1`，仍建不上时在 profile 目录跑一次 `pnpm install`，或安装时加 `-RunPnpmInstall`。再看 `<DSH_HOME>\logs\` 最新日志。
 
 **点「指挥」没成为总控。** 接管需要确认，且当前会话 cwd 命中项目登记表里的工程根；未登记时先运行 `记账.py init-project` 或把项目追加到 `指挥项目.json`。
 

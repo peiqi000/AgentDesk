@@ -4,7 +4,7 @@ English | [简体中文](README.md)
 
 > Let one session act as the **controller** and several sessions act as **workers**: the controller dispatches orders, workers deliver against them, the backend runs checks, stores evidence and generates automatic receipts, the controller reviews and keeps the books, and when context fills up a one-step handoff passes control to the next controller.
 
-AgentDesk is a multi-agent collaboration plugin for DeepSeek Harness (DSH). Install this one package and only one entry, `@local/dsh-command-deck`, appears in plugin management. Dispatching, handoff, the control switch, worker presets, the board, discussion, and Git acceptance checkpoints all live inside it; disabling the package turns all seven off together.
+AgentDesk is a multi-agent collaboration plugin for DeepSeek Harness (DSH). Install this one package and only one entry, `@peiqi000/agentdesk`, appears in plugin management. Dispatching, handoff, the control switch, worker presets, the board, discussion, and Git acceptance checkpoints all live inside it; disabling the package turns all seven off together.
 
 ## Why AgentDesk
 
@@ -75,9 +75,15 @@ End-to-end flow: `记账.py init-project` creates the project → a session take
 | PowerShell | 5.1 or later | The built-in version is enough; administrator rights are not required |
 | Node.js | 20 or later | The host's bundled Node.js works; no separate install needed |
 | Python | 3.8 or later | **Needed only for ledger scripts** (`安装\账本\`); skip it if you do not create a ledger |
-| Network | Not needed for installation | The installer copies files and creates a link locally; only the fallback `-RunPnpmInstall` flag goes online |
+| Network | Needed for npm registry installation | The offline installer copies files and creates a link locally; only the fallback `-RunPnpmInstall` flag goes online |
 
-### Install from a release zip (recommended)
+### Install from the npm registry (recommended)
+
+1. In DSH's "Plugins → Add plugin", enter `@peiqi000/agentdesk`; or add `"@peiqi000/agentdesk": "1.7.1"` to `dependencies` in the profile (`<DSH_HOME>\profiles\<profile>\package.json`) and add `@peiqi000/agentdesk` to `dsh.profile.bundles`.
+2. Reinstall dependencies in the profile directory (for example `pnpm install`) and restart the host.
+3. Self-check: Settings → Plugins shows `@peiqi000/agentdesk`, version **1.7.1**, and it is enabled; the settings page has an 「AgentDesk」 section; the preset list contains 「员工」「商讨」「总控」; a controller window shows the 「指挥」 button left of the composer; the session row's 「⋯」 menu contains 「商讨」.
+
+### Install offline from a release zip
 
 1. Extract the release zip to any directory, for example `<extract dir>\AgentDesk`, and confirm this level contains `package.json`, `cordis.patch.yml`, `README.md`, `README.en.md`, `LICENSE`, `更新说明.md`, `更新指南.md`, `lib\`, `locale\`, and `安装\`.
 2. Open PowerShell in `<extract dir>\AgentDesk\安装\` and run:
@@ -86,9 +92,9 @@ End-to-end flow: `记账.py init-project` creates the project → a session take
    powershell -NoProfile -ExecutionPolicy Bypass -File .\安装.ps1
    ```
 
-   The script backs up the profile manifest, adds this package to `dependencies` and `dsh.profile.bundles`, copies the plugin to `<DSH_HOME>\plugins\dsh-command-deck`, creates a link under the profile's `node_modules\@local\`, and creates `员工资料\` under the project root. Common arguments: `-DshHome "<DSH data dir>"`, `-Profile "<profile name>"`, `-ProjectRoot "<project root>"`, `-Force` (back up first when the plugin directory is a link). `DSH_HOME` defaults to `%USERPROFILE%\.dsh-new`.
+   The script backs up the profile manifest, adds this package to `dependencies` and `dsh.profile.bundles`, copies the plugin to `<DSH_HOME>\plugins\agentdesk`, creates a link under the profile's `node_modules\@peiqi000\`, and creates `员工资料\` under the project root. Common arguments: `-DshHome "<DSH data dir>"`, `-Profile "<profile name>"`, `-ProjectRoot "<project root>"`, `-Force` (back up first when the plugin directory is a link). `DSH_HOME` defaults to `%USERPROFILE%\.dsh-new`.
 3. Restart the host.
-4. Self-check: Settings → Plugins shows `@local/dsh-command-deck` and it is enabled; the settings page has an 「多智能体工作台」 section; the preset list contains 「员工」「商讨」「总控」; a controller window shows the 「指挥」 button left of the composer; the session row's 「⋯」 menu contains 「商讨」.
+4. Self-check: Settings → Plugins shows `@peiqi000/agentdesk` and it is enabled; the settings page has an 「AgentDesk」 section; the preset list contains 「员工」「商讨」「总控」; a controller window shows the 「指挥」 button left of the composer; the session row's 「⋯」 menu contains 「商讨」.
 
 You can also install with the host tool `plugin_manager(action="install_bundle", target="<extract dir>\AgentDesk")` (run `remove_bundle` first if already installed). Full arguments, rollback, and uninstall instructions are in [安装说明 (installation guide)](安装/安装说明.md).
 
@@ -161,14 +167,14 @@ Automated acceptance and manual verdict follow the controller prompt (工1): wor
 
 ## Compatibility and contract
 
-- Current plugin version **1.7.0**; compatible contract `current = 1`, `minSupported = 1`, supported contracts `[1, 1]`. The sole source of contract declarations is `dsh.contract` in the package's `package.json`.
+- Current plugin version **1.7.1**; compatible contract `current = 1`, `minSupported = 1`, supported contracts `[1, 1]`. The sole source of contract declarations is `dsh.contract` in the package's `package.json`.
 - Ledger scripts require Python 3.8+; the six scripts and two rule templates must live in the same directory (`init-project` places them all at once). The plugin itself only relies on the host-provided Node.js 20+ and DSH interfaces.
 - See [更新指南 (update guide)](更新指南.md) for the upgrade guide and version table, and [更新说明 (release notes)](更新说明.md) for changes per version.
 - Within contract 1 only backward-compatible additions are made. Projects record their adapted contract in `账本\插件适配.json`, written only by the project controller via `记账.py set-adapter` (`show-adapter` is read-only).
 
 ## FAQ
 
-**After installation, plugin management does not list `@local/dsh-command-deck`.** Check that both `<DSH_HOME>\plugins\dsh-command-deck\package.json` and `<DSH_HOME>\profiles\<profile>\node_modules\@local\dsh-command-deck` exist. If the link is missing, rerun `安装.ps1`; if it still fails, run `pnpm install` in the profile directory or install with `-RunPnpmInstall`. Then check the latest log under `<DSH_HOME>\logs\`.
+**After installation, plugin management does not list `@peiqi000/agentdesk`.** For the npm registry install, confirm that both `dependencies` and `dsh.profile.bundles` in the profile contain `@peiqi000/agentdesk` and that dependencies were reinstalled in the profile directory. For the offline install, check that both `<DSH_HOME>\plugins\agentdesk\package.json` and `<DSH_HOME>\profiles\<profile>\node_modules\@peiqi000\agentdesk` exist. If the link is missing, rerun `安装.ps1`; if it still fails, run `pnpm install` in the profile directory or install with `-RunPnpmInstall`. Then check the latest log under `<DSH_HOME>\logs\`.
 
 **Clicking 「指挥」 does not make me the controller.** Takeover requires confirmation and a session cwd that matches a project root in the project registry. If unregistered, run `记账.py init-project` first or add the project to `指挥项目.json`.
 

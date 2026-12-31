@@ -1,4 +1,4 @@
-# 多智能体工作台 AgentDesk（@local/dsh-command-deck）—— 七个功能模块的 patch 并成一份。
+# 多智能体工作台 AgentDesk（@peiqi000/agentdesk）—— 七个功能模块的 patch 并成一份。
 #
 # 本文件把七项能力的装载配置合并成一份：id / config 逐字照搬；行里的 name 改为指向包内模块（见下表）。
 # 七项能力的业务代码就住在本包的 lib\ 下，运行期不读任何包外目录：升级、搬机器只动这一个包。
@@ -19,7 +19,7 @@
 # - 宿主行写包内相对路径。宿主解析 patch 时把 insert 行里的相对路径按本文件所在目录折成 file: URL；
 #   客户端半边的包名与 dsh.client 声明取自该模块自己的 package.json（lib\<模块>\package.json）。
 # - 两条预设内的子行（discuss-tools / deny-host-tools）不是 insert 行，不会做相对路径折算；
-#   它们写本包的自引用子路径 @local/dsh-command-deck/lib/<模块>/...，由本包 package.json 的 exports 指向文件。
+#   它们写本包的自引用子路径 @peiqi000/agentdesk/lib/<模块>/...，由本包 package.json 的 exports 指向文件。
 #   这类子路径不会被当成客户端包，同一个包因此只有一份客户端来源。
 - insert:
     - id: p9-input-switch
@@ -102,7 +102,7 @@
     # 「商讨」预设：显示名 商讨。与 preset-worker（24 项）相比，worker 独有 command-goal / tool-goal /
     # tool-plugin-manager 三项（商讨窗用不到），商讨另有专属 discuss-tools（22 项，P85 起如此）。
     # 联网、浏览器、office、jobs、排期、todo、present、ask_user、skill、子代理都在；唯一发送工具
-    # dispatch、report_progress、handoff、建目标、装插件不在白名单里，照旧拿不到。兜底在 @local/dsh-command-deck/lib/discuss/preset.js：
+    # dispatch、report_progress、handoff、建目标、装插件不在白名单里，照旧拿不到。兜底在 @peiqi000/agentdesk/lib/discuss/preset.js：
     # 宿主全局工具按 ALLOW_PREFIXES 白名单摘，不在名单里的（含宿主将来新加的工具）一律摘掉，不靠逐个拉黑。
     # 下方 deny 列表另带 dispatch/report_progress/report_result 三项静态兜底：即使宿主读取口 getAll 不可用，商讨窗也不多拿这三个工具。
     - id: preset-discuss
@@ -171,7 +171,7 @@
             config:
               sampleOverCapGlobResults: false
           - id: discuss-tools
-            name: '@local/dsh-command-deck/lib/discuss/preset.js'
+            name: '@peiqi000/agentdesk/lib/discuss/preset.js'
             config:
               # 两个落点同样按 DSH_HOME 现算（P101）：链接表进 storages，诊断进 logs。
               linksFile: !!js 'process.env.DSH_HOME ? process.env.DSH_HOME + "/storages/discuss-links.json" : (process.env.USERPROFILE || process.env.HOME || "") + "/.dsh-new/storages/discuss-links.json"'
@@ -266,7 +266,7 @@
             name: '@deepseek-ai/dsh-plugin-market/tools'
             disabled: true
           - id: deny-host-tools
-            name: '@local/dsh-command-deck/lib/presets/lib/deny-tools.js'
+            name: '@peiqi000/agentdesk/lib/presets/lib/deny-tools.js'
             config:
               # 诊断落点按 DSH_HOME 现算，不写死任何工程目录（P75）：不配这一行时插件默认写
               # <某工程>\P63 环节目录\过程稿\诊断.log，宿主一启动就在工程根重建那个目录。
@@ -422,10 +422,10 @@
             name: '@deepseek-ai/dsh-plugin-market/tools'
             disabled: true
           - id: report-tools
-            name: '@local/dsh-command-deck/lib/presets/lib/report-tools.js'
+            name: '@peiqi000/agentdesk/lib/presets/lib/report-tools.js'
 
           - id: deny-host-tools
-            name: '@local/dsh-command-deck/lib/presets/lib/deny-tools.js'
+            name: '@peiqi000/agentdesk/lib/presets/lib/deny-tools.js'
             config:
               # 诊断落点按 DSH_HOME 现算，不写死任何工程目录（P75）：不配这一行时插件默认写
               # <某工程>\P63 环节目录\过程稿\诊断.log，宿主一启动就在工程根重建那个目录。
@@ -554,9 +554,9 @@
             name: '@deepseek-ai/dsh-plugin-market/tools'
             disabled: true
           - id: report-tools
-            name: '@local/dsh-command-deck/lib/presets/lib/report-tools.js'
+            name: '@peiqi000/agentdesk/lib/presets/lib/report-tools.js'
           - id: deny-host-tools
-            name: '@local/dsh-command-deck/lib/presets/lib/deny-tools.js'
+            name: '@peiqi000/agentdesk/lib/presets/lib/deny-tools.js'
             config:
               # 诊断落点按 DSH_HOME 现算，不写死任何工程目录（P75）：不配这一行时插件默认写
               # <某工程>\P63 环节目录\过程稿\诊断.log，宿主一启动就在工程根重建那个目录。
@@ -657,7 +657,7 @@
               fetch: true
               searchTimeoutMs: 60000
           - id: orchestrator-tools
-            name: '@local/dsh-command-deck/lib/presets/lib/orchestrator-tools.js'
+            name: '@peiqi000/agentdesk/lib/presets/lib/orchestrator-tools.js'
             config:
               # 诊断落点按 DSH_HOME 现算，不写死任何工程目录：%DSH_HOME%\logs\orchestrator-tools.log。
               logFile: !!js 'process.env.DSH_HOME ? process.env.DSH_HOME + "/logs/orchestrator-tools.log" : (process.env.USERPROFILE || process.env.HOME || "") + "/.dsh-new/logs/orchestrator-tools.log"'

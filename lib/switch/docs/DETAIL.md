@@ -37,7 +37,7 @@
 
 ### 常驻设置分区
 
-- `client.js` 无条件注册 DSH 原生 `settings.section` 槽：`id: 'command-deck'`、`order: 1000`（排在原生 general 0 / models 10 之后）、`label` 为本地化 thunk（中文「多智能体工作台」、英文「AgentDesk」）、`locale: 'p9-input-switch'`。不依赖指挥开关开没开、本窗是否总控，也不要求先接管。
+- `client.js` 无条件注册 DSH 原生 `settings.section` 槽：`id: 'command-deck'`、`order: 1000`（排在原生 general 0 / models 10 之后）、`label` 为本地化 thunk（中英文均为「AgentDesk」）、`locale: 'p9-input-switch'`。不依赖指挥开关开没开、本窗是否总控，也不要求先接管。
 - 设置页是 root-scope 组件，用标准 props 的 `useSessions` 选择器取 `retainedBy.mainView > 0` 的当前会话 id，再经 `ctx.connection.rpc.call('/api','p9-switch',{op:'get',sessionId})` 现读设置、模型目录、队列和上下文占用；每次进入页面或重试都会重新读取，所以再次打开就是最新值。
 - 接管流程不再打开旧设置面板：普通窗/未登记目录点开关只弹**接管确认框**（标题「接管此工程？」、一句后果、`取消 / 接管此工程`），取消零请求，确认才发 `takeover(confirm:true)`；总控窗点开关仍只弹**交出确认框**（`取消 / 交出总控`）。两个确认框都不含任何设置行、复选框、下拉或文本输入。
 - 接管成功与保存设置的结果行只报当前状态：工程（账本路径）、四项设置摘要，再从 `简报.md` 读在跑 / 待验收 / 未清待处理 / 进行中目标摘要；简报不存在或读不到时写「无」，不给行动议程。
