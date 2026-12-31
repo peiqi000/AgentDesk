@@ -6,6 +6,26 @@ Host 插件。向模型注册**唯一发送工具** `dispatch`（`targets` 同�
 
 「指挥」是对人显示的名字（总控那侧叫「指挥」，员工那侧叫「汇报」）；机器层与插件目录仍叫 `dispatch` / `dsh-bridge`。
 
+> **权威分工（P13 收口）：** 发单判断标准（六字段写法、判据、一单一窗与环境边界、工1–工6）唯一权威是总控每轮系统提示（`lib\switch\settings-section.js`）；本文件与工具 description/schema 只写机械字段、校验、返回与实现细节。员工/只读探查规则见员工窗 cwd 下 `员工资料\AGENTS.md`（员1–员10、探1–探8）；长期要求见 `账本\要求.json`；工具用法见 `lib\common\工具速查.js` 注入的角色速查。
+
+## P22：发单原料与派发前 dsh-checks 预检
+
+- **发单原料（只读）**：在工程根运行 `node 01_开发工作区\成品\dsh-command-deck\lib\common\发单原料.mjs --目标 goal-…`（开发工作区根可写 `node 成品\dsh-command-deck\lib\common\发单原料.mjs --目标 goal-…`），stdout 只输出 ≤1500 字符的原料文本：目标 id/标题/验收口径/状态/父目标或进行中子目标约束、按 `requirements-section.js` 适用性筛出的总控生效要求（R# + 短规则）、相关事实（同目标已发/进行中/待验收环节 P#、未清待处理 G#、相关决策 D#、最近证据或回执路径）、执行约束来源（六字段/发单规则 `lib\switch\settings-section.js`、`lib\dispatch\flow.js`、`AGENTS.md`；只读探查模板 `lib\dispatch\只读探查发单模板.md`；预检入口与 v2 字段 `lib\acceptance\v2\validate.mjs`）。相关决策按完整文本做 token 边界匹配，只认目标稳定 id（`goal-…`）与关联环节编号（`P#`）；目标 G 编号与旧待处理 G# 同名，不作匹配 token。数据来自 `lib\common\project-state.js` 的统一现状（`ensureState` + `现状生成.py`），带快照时间（现状数据里的最大时间值）与输入哈希（`inputs.hash`），同输入逐字节一致；不写账本/不占号/不调模型。目标缺失、未知或现状不可读时退出非 0 并在 stderr 给出明确错误，stdout 不输出半截文本。超 1500 字符时按「目标口径 > 适用要求 > 相关事实 > 执行约束」保留优先级确定性裁剪，各组保留总数与来源指针。
+- **派发前预检**：`dispatch` 的 `kind:'new'` 在开窗、占号/预留、登记、投递之前，用 `lib\acceptance\shadow-engine.mjs` 导出的 `precheckDispatchOrder` / `precheckDshChecks` 对发单文件执行 v2 解析与完整性预检；封存（`beforeDeliver`）调用同一个 `precheckDshChecks`，规则只有一套。无 `dsh-checks` 块放行（行为不变）；块存在但不合法（非 v2、坏 JSON/schema、数据文件进 protect、protect 与 deliverables 重叠、exclude 遮住 protect、protect 无命中）时整项 `ok:false`，`error.code='DSH_CHECKS_PRECHECK_FAILED'`，带 `name:'DispatchChecksPrecheckError'`、`field`、`mode`（`not-v2-checks`/`invalid-v2-checks`/`integrity`）、`reason`、`fix` 与可读 `message`，不开窗、不占号、不登记、不置「已发」、不投递，原发单文件保留可编辑；发单定位失败、读不出、快照基础设施异常按降级放行（不阻断派发）。`dispatch_stage` 的封存钩子与投递语义不变。
+
+## P16：派发单入口默认启用（`dispatch_stage`）
+
+- **默认标准入口**：根 `cordis.patch.yml` 的 `dsh-dispatch.config.dispatchEvent` 默认 `true`，总控派新单走 `dispatch_stage`：`requestId`、`name`、`taskType`、`content`（六字段）、`goalId` 必填，可选 `part`/`prefix`/`orderPath`/`writePaths`/`newChildGoal`/`requireMostSpecific`/`allowParallel`。一次调用完成自动分配编号（系统分配，不自行算最大号+1）、按请求生成发单文件、开窗、登记、投递；`requestId` 重放幂等，中途失败按事件流水续跑。
+- **兼容/低层路径**：需要先写已编号发单、或沿用旧流程时仍用 `记账.py reserve-stage` 取号（写进发单/标题/目录）+ `dispatch`（带同一 `requestId` 与 `itemKey`）。旧单（标题带号、无 `requestId`）继续兼容，只拒已存在/已预留号。示例：
+
+  ```powershell
+  python 账本\记账.py reserve-stage --requestId req-20261230-01 --itemKey 0 --名称 编号样例 --任务类型 实施 --部分 P0 --目标 goal-xxxxxxxxxxxx --入口 dispatch --by <总控sessionId>
+  ```
+
+  然后写发单并用 `dispatch` 的 `kind:'new'` 带同一 `requestId`/`itemKey`/`stageId`/`orderPath` 派发；`dispatch` 的 `kind:'session'` 补注、`report_progress`、`handoff` 与 `记账.py` 照旧。
+- **配置与回退**：`dispatchEvent: true` 时注册 `dispatch_stage`；改成 `false` 并重启宿主即一键回退旧两步。`acceptEvent` / `goalEvent` 仍默认 `false`（`accept_stage` / `goal_event` 不注册）。`preset-worker`、`preset-explorer`、`preset-discuss` 的 deny 列表仍摘除 `dispatch_stage`/`accept_stage`，执行时仍只允许本项目总控；总控预设白名单 9 个精确名字不变（含 `dispatch_stage`）。
+- **自测**：`lib\dispatch\tests\P16_派发单入口默认.test.mjs` 在临时影子工程与临时配置 `dispatchEvent:true` 下验证端到端、幂等、失败续跑、目标告警/严格开关、旧两步与旧单兼容、根配置默认与预设边界；不写真实账本/发单/宿主。真机首单压后由总控在安装批次实测。
+
 ## P301：执行容量单源与共用容量池
 
 - **唯一来源**：设置键、范围 1–8、新安装缺省 1、旧开关兼容与全部读取优先级只在 `lib/common/容量设置.js`（`SETTINGS_SPEC` + `resolveCapacity`）维护；`switch/index.js` 与 `dispatch/index.js` 不再各写一份默认值。读取优先级：文件不存在=1；损坏/不可解析=1+提示；有 `capacityVersion` 只按新格式（`2` 且 `maxRunningWindows` 为 1–8 整数=该值；缺失/非法=1+提示；其他版本=1+提示，不回退旧键）；无版本旧文件：`allowParallelDispatch===true` 且缺上限=6、合法上限=该值、上限存在但非法=1+提示；旧开关 `false`/缺失=1；旧开关非布尔=1+提示。读取不写盘、不迁移。
@@ -37,11 +57,12 @@ Host 插件。向模型注册**唯一发送工具** `dispatch`（`targets` 同�
 | `preset` | `new` | 否 | agentPreset 名称；省略按任务类型选默认（`只读探查`→`explorer`，否则 `config.defaultPreset`，缺省 `worker`）。权限边界预设缺失不摘预设重开，返回 `preset_unavailable`；仅白名单偏好预设允许摘掉重开一次。 |
 | `provider` / `model` | `new` | 否 | 必须成对出现；显式给出则用调用方三元组，否则回落设置默认再回落宿主默认。只传其一会 `invalid_input`。 |
 | `reasoningEffort` | `new` | 否 | 思考档；需要同时有 `model`（成对规则同属模型三元组）。 |
-| `goalId` | `new` | 是 | 目标稳定内部 id（形如 `goal-0123456789ab`，不是 `G1`/`G5.4`）；须属于新窗 `cwd` 对应工程 `目标树.json`，`source=confirmed`、`status=active` 且最具体（目标下已有进行中子目标时须挂到其中某个进行中子目标），同一环节只能属于一个目标。缺失/非字符串/格式错/不存在/候选/非进行中/非最具体/已挂别的目标均在开窗前整批或该项拒绝且零副作用。`kind:"session"` 禁带，带非空值返回 `goal_not_applicable`。 |
+| `goalId` | `new` | 是 | 目标稳定内部 id（形如 `goal-0123456789ab`，不是 `G1`/`G5.4`）；须属于新窗 `cwd` 对应工程 `目标树.json`，`source=confirmed`、`status=active`，同一环节只能属于一个目标。缺失/非字符串/格式错/不存在/候选/非进行中/已挂别的目标均在开窗前整批或该项拒绝且零副作用；目标下已有进行中子目标（非最具体）默认放行并在结果 `warnings` 告警，`requireMostSpecific:true` 才严格拒绝（`goal_not_specific`）。`kind:"session"` 禁带，带非空值返回 `goal_not_applicable`。 |
+| `requireMostSpecific` | `new` | 否 | 默认 `false`：目标下有进行中子目标时只告警放行；`true` 时严格拒绝（`goal_not_specific`）。`session` 禁带。 |
 | `newChildGoal` | `new` | 否 | 仅总控同笔拆解：`{ title, acceptance, basis }` 三项必填非空；`goalId` 为进行中父目标；同笔建子目标并把新环节挂到它下面（来源=总控拆解，记依据/创建者/创建时间）；从用户目标起最多拆解 2 层（默认 2，可配 1–3），超限或单独拆解被拒。 |
 | `requestId` | `new`（新路径） | 否 | 稳定请求标识；与 `itemKey` 一起幂等。同请求同项同内容重放返回原结果（`replayed:true`），不重复开窗/投递/写账本；同键异内容返回 `request_conflict` 零副作用。编号由 `记账.py reserve-stage` 在项目锁内预留（可先取号再写发单），成功/失败项带 `stageId`、`requestId`，失败保留号位与恢复点。 |
 | `itemKey` | `new`（新路径） | 否 | 同一 `requestId` 的项键；省略按本批下标。 |
-| `stageId` | `new`（新路径） | 否 | 调用方已 `reserve-stage` 预留下的环节编号；与预留记录不一致时拒绝零副作用。 |
+| `stageId` | `new`（新路径） | 否 | 调用方已 `reserve-stage` 预留下的环节编号；与预留记录不一致时以预留号为准并在结果 `warnings` 写明（忽略传入值），不拒绝。 |
 | `orderPath` | `new`（新路径） | 否 | 发单文件相对工程根路径，随预留记录传给登记与封存。 |
 | `name` | `new`（新路径） | 否 | 环节短名称（目录/登记用）；省略时从 `title` 的「<编号> <名称>」解析。 |
 | `part` | `new`（新路径） | 否 | 部分 id，缺省 `P0`。 |
@@ -53,9 +74,9 @@ Host 插件。向模型注册**唯一发送工具** `dispatch`（`targets` 同�
 
 ### 返回形状与错误码
 
-- 成功或部分成功：`{ ok, total, succeeded, failed, queued, results }`；`ok` 仅在 `failed === 0` 时为 `true`。`results` 顺序与 `targets` 一致，每项为 `{ index, kind, ok, sessionId?, messageId?, taskId?, goalId?, parentGoalId?, error?, queued?, ticketId?, position?, cleanupFailed?, receipt?, replayed?, ... }`。
+- 成功或部分成功：`{ ok, total, succeeded, failed, queued, results }`；`ok` 仅在 `failed === 0` 时为 `true`。`results` 顺序与 `targets` 一致，每项为 `{ index, kind, ok, sessionId?, messageId?, taskId?, goalId?, parentGoalId?, warnings?, error?, queued?, ticketId?, position?, cleanupFailed?, receipt?, replayed?, ... }`。`warnings` 是可见告警数组（非最具体目标、预留号与传入 stageId 不一致、`记账.py` 输出的「警告：」等），告警不算失败。
 - P293 起 `kind:"new"` 每项另有可选子结果 `outcome / window / registration / seal / delivery / queue`；旧字段、顶层 `queued` 与旧 `ok` 语义不变。`kind:"session"` 成功项含 `sessionId`（实际目标会话）、`messageId`、`taskId`；员工回执送给总控自动加员工回执前缀，其他外发加系统前缀，送不到带 `error` 且 `message` 保持宿主原文。
-- 整批拒绝：`targets` 为空、超过 50 项或入参/skills 校验不合法时直接返回 `ok:false`，`results:[]`，`error:{ name, code, message }`，零副作用；主要错误码：`invalid_input`、`batch_too_large`、`goal_invalid`、`goal_not_active`、`goal_not_specific`、`goal_conflict`、`goal_not_applicable`、`session_fields_not_allowed`、`skills_disabled`、`skills_invalid_type`、`skills_unknown`、`skills_forbidden`、`request_conflict`、`preset_unavailable`。
+- 整批拒绝：`targets` 为空、超过 50 项或入参/skills 校验不合法时直接返回 `ok:false`，`results:[]`，`error:{ name, code, message }`，零副作用；主要错误码：`invalid_input`、`batch_too_large`、`goal_invalid`、`goal_not_active`、`goal_conflict`、`goal_not_applicable`、`session_fields_not_allowed`、`skills_disabled`、`skills_invalid_type`、`skills_unknown`、`skills_forbidden`、`request_conflict`、`preset_unavailable`。`goal_not_specific` 只在 `requireMostSpecific:true`（或 `记账.py --要求最具体`）时出现。
 - 单项非法只令该项 `ok:false` 并带 `error`，其它项照常执行；不建会话、不占槽、不投递、不写账本。
 - 满槽排队：普通开窗操作与活跃事件合计占用达到有效容量时，`kind:"new"` 不报失败，该项返回 `{ ok:true, queued:true, ticketId, position }`，槽一空按先进先出自动执行，权威结果写投递日志（`queue-done`）；排队超过 `queueTimeoutSeconds`（缺省 600，`0` 不超时）标 skipped 并移出队列，不丢单。
 - 清理失败：删除投递任务失败时成功项或失败项额外带 `cleanupFailed:true`，该任务最迟 1 小时后会再投一次；收到 `cleanupFailed:true` 先核对实际结果，勿盲目重投。送达回执缺必要字段时另带 `receipt`。
@@ -82,6 +103,7 @@ dispatch({ targets: [{ kind: 'session', sessionId: 'session-xxx', text: 'P300 �
 
 | 工具 | 用法 |
 |---|---|
+| `dispatch_stage({ requestId, name, taskType, content, goalId, ... })` | **总控派发默认单入口**（`dispatchEvent:true`）：一次完成编号→发单→开窗→登记→投递；`content` 六字段（验收目标/已知事实/要做的事/判据/边界/回报格式）；可选 `part`/`prefix`/`orderPath`/`writePaths`/`newChildGoal`/`requireMostSpecific`/`allowParallel`。`requestId` 幂等、失败可续跑；仅本项目总控可用，员工/商讨/探查预设拿不到。 |
 | `dispatch({ targets, maxConcurrent? })` | **唯一发送入口**。`targets` 一次给齐这一批，同轮给多个对象派单或补注放在同一次调用里，不要分多次；每项二选一：`{ kind:'new', title, cwd?, preset?, provider?, model?, reasoningEffort?, goalId, newChildGoal?, skills?, brief }` 或 `{ kind:'session', sessionId, text, skills? }`。`skills` 只认本项目总控且设置 `allowWorkerSkills=true`（P207），详见下文与「P207」节。 |
 | `report_progress({ summary, next?, phase?, blocker?, evidence? })` | 员工在中途留检查点；长任务每完成一个主要阶段、遇到阻塞、阻塞解除时调用，短任务不必调用。只记进度，不改状态、不代表验收。成功返回 `{ ok:true, id, at, round }`。详见下文「进度检查点 report_progress」。 |
 
@@ -89,9 +111,9 @@ dispatch({ targets: [{ kind: 'session', sessionId: 'session-xxx', text: 'P300 �
 
 ### dispatch 的两种目标
 
-- **`kind:'new'`（总控）**：开新窗并投首条指令。`title`、`brief` 必填；`cwd` 可选，省略时开进 `<调用方 cwd 命中工程根>\<employeeDir>`（缺省 `员工资料`，`config.employeeDir` 可改；不在工程根内就拒）；显式给 `cwd` 就按原样用，且必须在已登记的工程根下。`preset` 省略时按任务类型选默认（P296）：`taskType:'只读探查'` → `explorer`，`taskType:'实施'` 或缺省 → `config.defaultPreset`（缺省 `worker`）；显式 `preset` 原样优先。**P284/P296 预设缺失安全阻断**：只有 `FALLBACK_ALLOWED_PRESETS` 显式白名单内的偏好预设才摘预设重开一次（`preset-fallback`/`fallbackAllowed:true`）；`worker*`/`explorer`/`discuss`/`cordis`/`chat`/`minimal`/`ptc` 等权限边界预设与未知预设一律不重试、不建窗，返回 `preset_unavailable`（不写继承/不 attach/不建目录）。`provider` 与 `model` 必须成对，`reasoningEffort` 需要模型；调用方没传的模型字段先用设置文件的 `defaultProvider/defaultModel/defaultReasoningEffort`，再回落宿主默认。`goalId` **必填**（P255）：目标稳定内部 id（形如 `goal-0123456789ab`，不是 G1/G5.4），须属于该新窗 cwd 对应工程的 `目标树.json`，`source=confirmed`、`status=active` 且最具体（目标下已有进行中的子目标时必须挂到其中某个进行中子目标）；同一环节只能属于一个目标。缺目标/非字符串/格式错/不存在/候选或非正式/非进行中/非最具体/已挂别的目标一律在建会话、占槽、写发单与记账之前拒绝且零副作用，不再允许不挂目标。自动登记时经 `记账.py attach --目标` 把新环节挂到该目标。`newChildGoal` 可选（总控拆解，只在建环节同笔发生）：`{ title, acceptance, basis }` 三项必填，`goalId` 为父目标（须进行中）；同一次提交建子目标（`来源=总控拆解`、依据/创建者/创建时间）并把新环节挂到它下面；从用户目标起最多拆解 2 层（默认 2，可配 1–3），超限/单独拆解被拒。每项依次建会话 → 定模型 → 命名 → 投递，并补工作区归属；成功后写「会话/继承」并自动登记。单窗/批量都只走这一条路径与这一套槽位队列。成功项含 `sessionId`、`messageId`、`taskId`、`goalId`（同笔拆解时为子目标 id，并带 `parentGoalId`）。**P284 结构化任务/写范围**：带 `requestId` 的新路径可带 `taskType`（`实施`/`只读探查`，缺省 `实施`）与 `writePaths`（相对工程根的文件或目录前缀数组；只读探查必须为空）；登记时经 `记账.py reserve-stage/attach` 校验并写入账本 `环节[].任务模式/授权写路径`。旧无 `requestId` 入口不授予结构化写权限（不写任务模式→未知按最严，等同只读探查）。写路径规范化/受保护/跨工程/符号链接校验与错误码见 `总控\契约\账本-v1.md` 第 10.6 节。
+- **`kind:'new'`（总控）**：开新窗并投首条指令。`title`、`brief` 必填；`cwd` 可选，省略时开进 `<调用方 cwd 命中工程根>\<employeeDir>`（缺省 `员工资料`，`config.employeeDir` 可改；不在工程根内就拒）；显式给 `cwd` 就按原样用，且必须在已登记的工程根下。`preset` 省略时按任务类型选默认（P296）：`taskType:'只读探查'` → `explorer`，`taskType:'实施'` 或缺省 → `config.defaultPreset`（缺省 `worker`）；显式 `preset` 原样优先。**P284/P296 预设缺失安全阻断**：只有 `FALLBACK_ALLOWED_PRESETS` 显式白名单内的偏好预设才摘预设重开一次（`preset-fallback`/`fallbackAllowed:true`）；`worker*`/`explorer`/`discuss`/`cordis`/`chat`/`minimal`/`ptc` 等权限边界预设与未知预设一律不重试、不建窗，返回 `preset_unavailable`（不写继承/不 attach/不建目录）。`provider` 与 `model` 必须成对，`reasoningEffort` 需要模型；调用方没传的模型字段先用设置文件的 `defaultProvider/defaultModel/defaultReasoningEffort`，再回落宿主默认。`goalId` **必填**（P255/P9）：目标稳定内部 id（形如 `goal-0123456789ab`，不是 G1/G5.4），须属于该新窗 cwd 对应工程的 `目标树.json`，`source=confirmed`、`status=active`；同一环节只能属于一个目标。缺目标/非字符串/格式错/不存在/候选或非正式/非进行中/已挂别的目标一律在建会话、占槽、写发单与记账之前拒绝且零副作用，不再允许不挂目标。目标下已有进行中的子目标（非最具体）默认放行并在结果 `warnings` 写明“不是最具体目标”；显式 `requireMostSpecific:true` 才严格拒绝（`goal_not_specific`）。自动登记时经 `记账.py attach --目标` 把新环节挂到该目标。`newChildGoal` 可选（总控拆解，只在建环节同笔发生）：`{ title, acceptance, basis }` 三项必填，`goalId` 为父目标（须进行中）；同一次提交建子目标（`来源=总控拆解`、依据/创建者/创建时间）并把新环节挂到它下面；从用户目标起最多拆解 2 层（默认 2，可配 1–3），超限/单独拆解被拒；带 `newChildGoal` 时即使 `autoStage:false` 也自动完成该次登记。新路径 `stageId` 与预留号不一致时以预留号为准，不拒绝，差异写进结果 `warnings`。每项依次建会话 → 定模型 → 命名 → 投递，并补工作区归属；成功后写「会话/继承」并自动登记。单窗/批量都只走这一条路径与这一套槽位队列。成功项含 `sessionId`、`messageId`、`taskId`、`goalId`（同笔拆解时为子目标 id，并带 `parentGoalId`）。**P284 结构化任务/写范围**：带 `requestId` 的新路径可带 `taskType`（`实施`/`只读探查`，缺省 `实施`）与 `writePaths`（相对工程根的文件或目录前缀数组；只读探查必须为空）；登记时经 `记账.py reserve-stage/attach` 校验并写入账本 `环节[].任务模式/授权写路径`。旧无 `requestId` 入口不授予结构化写权限（不写任务模式→未知按最严，等同只读探查）。写路径规范化/受保护/跨工程/符号链接校验与错误码见 `总控\契约\账本-v1.md` 第 10.6 节。
 - **`kind:'session'`（总控或在册员工）**：向已有会话投一条消息，可唤醒不活跃会话；正文前缀按收件人方向自动加，不要自己加。`sessionId` 必须以 `session-` 开头，`text` 不能为空；不接受 `title/cwd/preset/provider/model/reasoningEffort/brief/newChildGoal` 等新窗字段；带非空 `goalId` 或 `newChildGoal` 返回 `goal_not_applicable`，带其它新窗字段返回 `session_fields_not_allowed`，均不投递。总控点名投任意会话，原目标不重写，成功项 `sessionId` 是实际目标。员工/只读探查只可单条发本项目总控：其 `sessionId` **只作调用形状**，实际收件人由当前账本解析（见下节 P212），返回与日志里的 `sessionId`/目标也是实际总控，而不是员工传入的字面值。成功项含 `sessionId`（实际目标会话）、`messageId`、`taskId`。
-- **整批语义**：最多 50 项；`maxConcurrent` 默认 4、范围 1–8（大于 8 按 8），只限制总控这一批并发，不改变全局执行容量 `maxRunningWindows`（由共享解析器给出 effective，范围 1–8；新安装缺省 1）。`results` 顺序与 `targets` 一致，一项失败不拖垮其它项；`ok` 仅在 `failed === 0` 时为 true。返回 `{ ok, total, succeeded, failed, queued, results }`；`results[i]` 形如 `{ index, kind, ok, sessionId?, messageId?, taskId?, goalId?, parentGoalId?, queued?, ticketId?, position?, error? }`。P293 起 `kind:'new'` 每项另有可选子结果 `outcome / window / registration / seal / delivery / queue`（旧字段、顶层 `queued` 口径与旧 `ok` 语义不变；见下方 P293 节）。`kind:'new'` 超出有效容量时**不计失败**，该项回 `{ ok:true, queued:true, ticketId, position }`，槽一空按先进先出自动执行并写日志；排队超过 `queueTimeoutSeconds`（缺省 600）标 skipped、写原因、移出队列且不开窗（设为 0 表示不超时）。空数组或超 50 项整批 `ok:false`，一条都不投。非法/缺/非最具体 `goalId` 或拆解声明非法只令该项失败（不建会话、不占槽），其它项照常。
+- **整批语义**：最多 50 项；`maxConcurrent` 默认 4、范围 1–8（大于 8 按 8），只限制总控这一批并发，不改变全局执行容量 `maxRunningWindows`（由共享解析器给出 effective，范围 1–8；新安装缺省 1）。`results` 顺序与 `targets` 一致，一项失败不拖垮其它项；`ok` 仅在 `failed === 0` 时为 true。返回 `{ ok, total, succeeded, failed, queued, results }`；`results[i]` 形如 `{ index, kind, ok, sessionId?, messageId?, taskId?, goalId?, parentGoalId?, warnings?, queued?, ticketId?, position?, error? }`。P293 起 `kind:'new'` 每项另有可选子结果 `outcome / window / registration / seal / delivery / queue`（旧字段、顶层 `queued` 口径与旧 `ok` 语义不变；见下方 P293 节）。`kind:'new'` 超出有效容量时**不计失败**，该项回 `{ ok:true, queued:true, ticketId, position }`，槽一空按先进先出自动执行并写日志；排队超过 `queueTimeoutSeconds`（缺省 600）标 skipped、写原因、移出队列且不开窗（设为 0 表示不超时）。空数组或超 50 项整批 `ok:false`，一条都不投。非法/缺 `goalId`、`requireMostSpecific:true` 时的非最具体目标或拆解声明非法只令该项失败（不建会话、不占槽），其它项照常；非最具体默认成功并带 `warnings`。
 - **可选 `skills`（P207，只认总控且开关开）**：两种目标都可带 `skills: string[]`，值是包内已安装技能名（现扫 `lib\presets\技能\<名字>\SKILL.md`，当前仅 `word-doc`）。只有本项目总控调用方且设置文件 `allowWorkerSkills === true` 才生效；通过后只在该目标本次投递正文末尾追加一段 `〔技能授权｜本次有效〕允许使用：<名字>；入口：<SKILL.md 绝对路径>；用已有读文件工具读`，不预装 SKILL.md 内容、不注册技能工具、不改权限。非总控带字段返回 `skills_forbidden`，开关关返回 `skills_disabled`，非法类型返回 `skills_invalid_type`，未知名字返回 `skills_unknown`；四者都是整批结构化失败（`total` 为原目标数、`results:[]`、`error:{name:'DispatchInputError',code,message}`），在任何建会话、占槽、建任务、投递、写日志之前返回，零副作用。不传 `skills` 时行为逐字不变；`skills: []` 视为无授权、不追加段。
 
 ## 进度检查点 report_progress（P164）
@@ -212,7 +234,7 @@ profile 用 `link:` 指到本目录，改完源码重新装一次，新开窗口
 
 ## P185：总控合成事件（默认关闭）与短回执
 
-- `flow.js` 新增 `dispatch_stage`（一次完成编号/发单/开窗/登记/投递）与 `accept_stage`（提交总控已给出的裁决、结论、点名挂账与要求变更，写后刷新派生）。两者只在 `cordis.patch.yml` 的 `dsh-dispatch.config.dispatchEvent` / `acceptEvent` 显式 `true` 时注册；默认 `false`。员工、商讨预设的 deny 列表都摘除它们，执行时再按本项目账本 `总控.sessionId` 判定身份；只读 `op:"event"` 与写路径同闸，非本项目总控或关闭时拒绝且不返回事件数据。
+- `flow.js` 新增 `dispatch_stage`（一次完成编号/发单/开窗/登记/投递）与 `accept_stage`（提交总控已给出的裁决、结论、点名挂账与要求变更，写后刷新派生）。P16 起根 `cordis.patch.yml` 的 `dsh-dispatch.config.dispatchEvent` 默认 `true`（`dispatchEvent:false` 可回退旧两步）；`acceptEvent` 仍默认 `false`。两者仍只在配置显式 `true` 时注册。员工、商讨、探查预设的 deny 列表都摘除它们，执行时再按本项目账本 `总控.sessionId` 判定身份；只读 `op:"event"` 与写路径同闸，非本项目总控或关闭时拒绝且不返回事件数据。
 - `requestId` 幂等：同一请求同载荷重放返回原结果或从事件流水续跑，不重复开窗/占号/加 D/G/R/退回次数；校验失败零副作用；部分失败返回已完成/待完成清单，不报已发成功；派生刷新失败返回「账本已落、待刷新」，重放只重刷派生。事件记录在影子工程 `账本\流程事件.json`（追加流水 `流程事件.jsonl`）；只在显式启用后的工程写，本单不碰真实账本。`accept_stage` 的 `rejectionReason` 以 `退回说明` 原话留存，`evidence` 校验后按 `证据`（规范化路径、给出哈希、实测哈希、哈希一致）留存进事件记录、追加流水首行与返回结果，重放内容一致。明细用工具入参 `op:"event"` + `requestId` 只读查（仅本项目总控）。
 - `accept_stage` 不接受目标完成/自动停用类字段，回执固定写「目标未改动（不自动确认目标达成）」。04 方案的适用类型/关联环节/自动停用/恢复守卫不在 P185 这单。
 - P255 起 `dispatch_stage` 的 `goalId` 必填（见下节 P191/P255）；唯一发送工具 `dispatch` 的 `kind:'new'` 同步必挂目标。
@@ -228,12 +250,12 @@ profile 用 `link:` 指到本目录，改完源码重新装一次，新开窗口
 ## P191/P255：目标必挂、最具体、总控拆解与候选（`goalId` / `newChildGoal` / `attach --目标` / `link-stages`）
 
 - **唯一真相源**：读侧仍只认 `<账本目录>\目标树.json` 的 `goals[].stageIds`（`lib/board/panorama/contract.js` → `bundle.js` → 全景原有「展开 N → 总控拆解 · 员工环节 → 点环节 → 打开员工会话」）；`要求.json 关联目标`、`目标树.json requirementIds` 不混用，也不新增第二套关联字段。
-- **必挂目标（四个建环节入口统一）**：`dispatch` 的 `kind:'new'`、`dispatch_stage`、`记账.py attach`、`记账.py add-stage` 一律要求目标稳定内部 id（`goal-<12位十六进制>`，可带 `-序号`）。缺目标、非字符串/格式错、目标不存在、非正式确认（`source!=='confirmed'`，候选不生效）、非进行中（`status!=='active'`）、挂到父目标但其下已有进行中子目标、同一环节挂第二个目标，全部在写发单、占号、建会话、写窗口与改任何账本之前拒绝且零副作用；已删除「不挂目标也能开窗/登记」的旧兼容路径。
-- **最具体与唯一目标**：目标下已有进行中的子目标（含更深层后代）时，新环节必须挂到其中某个进行中子目标；其下没有进行中子目标时才可挂父目标。`attach`、`add-stage`、`link-stages` 同步校验；同一环节只能属于一个目标。`link-stages --by <本项目总控会话id> --目标 <稳定id> --环节 <P1> [--环节 <P2> …]` 为总控专用回填/改挂：只收进行中且最具体的目标，`--环节` 也可给 JSON 字符串数组（`'[]'` 清空），每个编号必须在 `账本.json` 存在，同一环节已在别的目标下时拒绝；只写 `目标树.json`，写前写后留底、写后回读，失败零改动，同集合重放不写盘。
+- **必挂目标（四个建环节入口统一）**：`dispatch` 的 `kind:'new'`、`dispatch_stage`、`记账.py attach`、`记账.py add-stage` 一律要求目标稳定内部 id（`goal-<12位十六进制>`，可带 `-序号`）。缺目标、非字符串/格式错、目标不存在、非正式确认（`source!=='confirmed'`，候选不生效）、非进行中（`status!=='active'`）、同一环节挂第二个目标，全部在写发单、占号、建会话、写窗口与改任何账本之前拒绝且零副作用；已删除「不挂目标也能开窗/登记」的旧兼容路径。
+- **最具体与唯一目标（P9：默认告警、可选严格）**：目标下已有进行中的子目标（含更深层后代）时，默认仍放行并把「不是最具体目标」写进 warnings / 输出「警告：」行（建议优先挂最具体子目标）；显式 `dispatch`/`dispatch_stage` 的 `requireMostSpecific:true` 或 `记账.py reserve-stage`/`attach`/`add-stage` 的 `--要求最具体` 才严格拒绝。`link-stages` 仍只收进行中且最具体的目标；同一环节只能属于一个目标。`link-stages --by <本项目总控会话id> --目标 <稳定id> --环节 <P1> [--环节 <P2> …]` 为总控专用回填/改挂：`--环节` 也可给 JSON 字符串数组（`'[]'` 清空），每个编号必须在 `账本.json` 存在，同一环节已在别的目标下时拒绝；只写 `目标树.json`，写前写后留底、写后回读，失败零改动，同集合重放不写盘。
 - **拆解只在建环节同笔发生**：`attach`/`add-stage` 带 `--新子目标 <标题> --新子目标验收口径 <口径> --新子目标依据 <依据>`（可选 `--新子目标id`），或 `dispatch`/`dispatch_stage` 带 `newChildGoal:{title,acceptance,basis}` 时，在同一原子提交里建子目标并把新环节挂到它下面；父目标须进行中，标题/验收口径/依据必填，子目标节点带 `来源:"总控拆解"`、`依据`、`创建者`、`createdAt` 与历史。单独拆解（`goal-event --动作 拆解`）被拒；从用户目标起向下最多连续拆解 2 层（用户目标→子目标→孙目标），默认 2、可配置 1–3：目标树顶层字段 `拆解层数上限`，用 `goal-event --动作 拆解配置 [--层数 N]` 可读可改（越界拒绝），拆解失败零副作用。
 - **顶层候选与用户权限**：`goal-event --动作 顶层候选` 建 `source:"candidate"` 的顶层候选——不生效（不算进行中、不能挂环节/派任务、不进进行中目标与完成提醒）；用户明确确认（`--原话 --出处`）后用 `goal-event --动作 确认候选 --id <稳定id>` 转正式用户目标（`source:"confirmed"`、`来源:"用户"`）。创建正式顶层目标、调整/放弃用户目标、改验收口径仍只认用户明确指示（`--原话 --出处`）。总控可调整/放弃/完成自己拆解的子目标（记 `--依据`，不动父目标）。用户目标登记完成前，其下进行中的子目标须先逐个收口；仍有进行中子目标时拒绝完成。
 - **显示**：全景目标节点显示来源（用户 / 总控拆解）与依据；旧节点缺新字段时按用户来源显示；`source:"confirmed"` 的旧正式目标仍被所有读侧认作正式目标，旧节点与旧环节保持原样可读、不自动回填。
-- **派活工具**：`dispatch` / `dispatch_stage` 的 `goalId` 必填；先核对存在、`source=confirmed`、`status=active`、最具体与同环节唯一目标，失败码 `goal_invalid`（缺/格式/不存在/非 confirmed/无效节点）、`goal_tree_invalid`（缺树/坏树/坏 stageIds）、`goal_not_active`、`goal_not_specific`、`goal_conflict`、`goal_depth_exceeded`（拆解层数超限）。`dispatch` 在申请槽位、建会话之前逐项校验，非法只令该项失败、不建空会话不占槽；`kind:"session"` 带非空 `goalId` 或 `newChildGoal` 返回 `goal_not_applicable`。`dispatch_stage` 在写发单、占号、开窗之前整单校验拒绝；默认后端登记时追加 `--目标` 及（同笔拆解时）`--新子目标…`，回读 `目标树.json` 确认链接后才算登记成功；事件重放/续跑不重复开窗、不重复链接。
+- **派活工具**：`dispatch` / `dispatch_stage` 的 `goalId` 必填；先核对存在、`source=confirmed`、`status=active` 与同环节唯一目标，失败码 `goal_invalid`（缺/格式/不存在/非 confirmed/无效节点）、`goal_tree_invalid`（缺树/坏树/坏 stageIds）、`goal_not_active`、`goal_conflict`、`goal_depth_exceeded`（拆解层数超限）；`goal_not_specific` 只在 `requireMostSpecific:true` 时出现，默认非最具体目标成功并带 `warnings`。`dispatch` 在申请槽位、建会话之前逐项校验，非法只令该项失败、不建空会话不占槽；`kind:"session"` 带非空 `goalId` 或 `newChildGoal` 返回 `goal_not_applicable`。`dispatch_stage` 在写发单、占号、开窗之前整单校验拒绝；默认后端登记时追加 `--目标` 及（同笔拆解时）`--新子目标…`，回读 `目标树.json` 确认链接后才算登记成功；事件重放/续跑不重复开窗、不重复链接；结果带 `warnings`（非最具体、`记账.py` 警告等）。
 - **隔离自检**：`node --test 成品/dsh-command-deck/lib/dispatch/tests/*.test.mjs`（含 `任务挂目标.test.mjs` 与 `P255_目标必挂与总控拆解.test.mjs`：必挂/最具体/唯一目标/同笔拆解/层数 1–3/候选与用户权限/完成门禁/幂等/显示与 help/文档）。
 
 ## P256：待处理新口径与同笔收销
@@ -279,7 +301,7 @@ profile 用 `link:` 指到本目录，改完源码重新装一次，新开窗口
 - **分批与合并消息**：每批最多 `receiptBatchSize` 条（设置键，缺省 2，认 1–4，非法/缺失回落 2；与 `maxRunningWindows` 同一份设置文件）；合成一条消息投给总控：批次头 `〔总控回执收件箱｜第 X 批｜本批 N 条｜队列余 M 条〕` 与「本批验完即可收工；剩余回执由插件在总控空闲时自动投下一批并唤起（总控不轮询、不等待、不自己开自动续轮）。」；每条一段 `〔i/N｜来源：员工回执/自动回执/自动验收通知/自动验收影子诊断｜来自 <会话>｜环节：<环节>｜通道：<通道>〕` 后保留原 `prompt` 逐字与到达顺序。
 - **时机与续投**：首条入队后去抖 `receiptDebounceMs`（缺省 2000ms，≤5 秒）合批；总控 `agent/status` 为 `running` 时不投并清掉待投定时器，回到 `idle` 自动投下一批；投成功且队列仍有剩余时进入「等下一次 idle」状态，同一次空闲不连投，总控下一次回到空闲自动投下一批；队列清空不残留空队列。
 - **不丢不重与健壮性**：投递成功后才从队列移除本批并落盘；失败给本批每条 `attempts+1`、留在队列、逐次记 `inbox-delivery-failed`，按 `receiptRetryDelayMs`（缺省 30000ms）重试，最多 3 次，到顶记 `inbox-retry-exhausted` 且留在队列不再自动重试（不挡后续新回执）；入队/冲刷前查账本环节状态，`pass` / `conditional` / `reject` / `作废` 的过期回执/通知丢弃并记 `inbox-dropped reason=stage_terminal`。日志步骤：`inbox-enqueued` / `inbox-batch-start` / `inbox-batch-delivered` / `inbox-delivery-failed` / `inbox-retry-exhausted` / `inbox-dropped` / `inbox-restored` / `inbox-persist-failed`。
-- **工作法块工4**：发单即收工口径不变；工4写「发完一单（开窗、登记/投递完成）即结束本轮，不等回执、不轮询进度/检查点/文件、不用休眠等结果；回执由收件箱按批投递（每批最多receiptBatchSize条，缺省2，认1–4）；总控每轮只验收当前批，按到达顺序逐张验收、记账，验完即结束本轮，不留到下一轮；剩余回执由插件空闲时自动投下一批并唤起，总控不轮询、不等待、不自开续轮」。块仍 14 行，工1–工3、工5–工6 与固定条不动；根 `AGENTS.md` 与两份规则模板同步为精简版。
+- **工作法块工4**：口径以总控提示的统一工作法工4为准（本文件不复制）；收件箱分批、缺省与续投实现见上。
 - **自测**：`lib\dispatch\tests\P248_总控回执收件箱.test.mjs`（归整 / 合批格式与顺序 / 运行时不投与 idle 续投 / 只收回执类 / 项目隔离与重启恢复 / 失败重试与上限 / 终态丢弃 / 工4 文案）；`P212`、`P207`、`即时送达`、`自动回执` 随新行为同步断言。
 
 ## P249：封存失败可见与保护项预检（G222）
@@ -315,8 +337,8 @@ profile 用 `link:` 指到本目录，改完源码重新装一次，新开窗口
 |---|---|---|---|
 | 触发类 | `dispatch`（员工/只读探查短回执） | 在册员工或只读探查窗用唯一发送工具 `dispatch` 发单条 `kind:'session'`，守卫按当前账本实时改写到项目总控 | 正文以〔员工回执｜来自 \<会话\>〕开头，内容如「P251 完成」；是总控验收该环节的起点 |
 | 触发类 | `auto_receipt`（旧自动回执） | 员工窗 running → idle 且末条助手消息带 `回执.md` 路径时由 `createAutoReceipt` 自动发 | 五行：环节 / 会话 id / 来源 / 回执路径 / 摘要；无 `回执.md` 路径按 P247/G216 不发（`receipt-skipped`） |
-| 触发类（P312/G279 起） | `acceptance_auto`（自动验收执行通知） | 验收引擎 enforce 每次 run 的 `notify` | 环节、runId、模式、阶段、账本状态、机器判读、实际自动动作、规则版本、D 条、回执/证据路径与哈希、待人工项；验收证据入口，总控空闲/重启恢复时也能自动唤醒投递 |
-| 通知类 | `acceptance_shadow`（自动验收影子诊断） | 验收引擎 shadow 每次 run 的 `notify` | runId、阶段、机器建议、回执/证据路径与哈希、待人工项；只记录不改账本 |
+| 触发类（P312/G279 起） | `acceptance_auto`（自动验收执行通知） | 验收引擎 enforce 每次 run 的 `notify` | 环节、runId、模式、阶段、账本状态、机器判读、实际自动动作、规则版本、D 条、回执/证据路径与哈希、待人工项；P21 起正文内嵌同一份验收摘要文本（过期/失败时写未采用原因并退回原回执与证据行）；验收证据入口，总控空闲/重启恢复时也能自动唤醒投递 |
+| 通知类 | `acceptance_shadow`（自动验收影子诊断） | 验收引擎 shadow 每次 run 的 `notify` | runId、阶段、机器建议、回执/证据路径与哈希、待人工项；P21 起正文内嵌同一份验收摘要文本（过期/失败时退回原回执与证据行）；只记录不改账本 |
 
 总控→员工派单、总控点名补注、`dispatch_stage`、`handoff`、用户消息等不进收件箱，原样直投。
 
@@ -350,21 +372,21 @@ profile 用 `link:` 指到本目录，改完源码重新装一次，新开窗口
 ### 唯一分配器与持久文件
 
 - 新文件 `账本\派发预留.json`（`{"版本":1,"预留":[...]}`，由 `记账.py` 在项目锁 `账本\.记账.lock` 内读写，纳入 `PROTECTED_NAMES` 的写前/写后备份、原子替换、写后回读；不触发派生刷新）。
-- 取号口径：`max(账本 环节[] 已有该前缀最大号, 全部预留记录该前缀最大号) + 1`；同工程同前缀、序号只增不减，预留后失败也保留号位、不释放、不复用。旧入口 `attach`/`add-stage` 在锁内按同一最大值校验，不能再占已预留的号或更小的号。
+- 取号口径：`max(账本 环节[] 已有该前缀最大号, 全部预留记录该前缀最大号) + 1`；同工程同前缀、编号唯一、不重用，预留后失败也保留号位、不释放、不复用。旧入口 `attach`/`add-stage` 只拒绝账本已存在或已被预留占用的编号；未使用但小于当前最大号的编号放行（P9/L11）。
 - 每条记录含 `requestId`（稳定请求键）、`项键`、`载荷指纹`、`载荷哈希`、`入口`、`名称`、`任务类型`、`部分`、`目标id`、`父目标id`、`新子目标`、`标题`（只作展示）、`编号`、`前缀`、`序号`、`发单路径`、`工作目录`、`窗口`、`状态`、`步骤`、`结果`、`错误`、`创建时间`、`更新时间`、`历史`。
 - 新子命令：
-  - `记账.py reserve-stage --requestId <R> --itemKey <K> --名称 <名> --部分 P0 --目标 <goalId> [--任务类型 实施|只读探查] [--新子目标 ...] [--指纹 <hash>] [--载荷 <hash>] [--标题 ...] [--发单 ...] [--工作目录 ...] [--入口 cli|dispatch|dispatch_stage] [--前缀 <P>] [--by <会话>]`：同 `requestId+项键+指纹` 重放返回原记录、不改号；同键异内容返回退出码 2 且写前拒绝（`request_conflict`）；目标/部分/拆解/前缀任一非法都零写入。
+  - `记账.py reserve-stage --requestId <R> --itemKey <K> --名称 <名> --部分 P0 --目标 <goalId> [--要求最具体] [--任务类型 实施|只读探查] [--新子目标 ...] [--指纹 <hash>] [--载荷 <hash>] [--标题 ...] [--发单 ...] [--工作目录 ...] [--入口 cli|dispatch|dispatch_stage] [--前缀 <P>] [--by <会话>]`：同 `requestId+项键+指纹` 重放返回原记录、不改号；同键异内容返回退出码 2 且写前拒绝（`request_conflict`）；目标/部分/拆解/前缀任一非法都零写入；非最具体目标默认只输出「警告：」并放行，`--要求最具体` 才严格拒绝。
   - `记账.py stage-status [--requestId R] [--itemKey K] [--编号 P#] [--json]`：只读查询预留记录（`--json` 输出原始记录）。
   - `记账.py stage-step --requestId R --itemKey K --步骤 <reserved|queued|order_written|opening|window_opened|registered|sealed|delivered|done|failed|blocked> [--状态 ...] [--窗口 <id>] [--发单 ...] [--工作目录 ...] [--标题 ...] [--结果 <JSON或文本>] [--错误 <原因>] [--by <会话>]`：推进步骤/状态并保存恢复点；同号异窗、指纹/编号不符返回退出码 2 零写入。
-  - `记账.py attach --requestId R --itemKey K --window <会话> [--order ...]` / `add-stage --requestId R --itemKey K`：按预留记录推进 `registered`，不再重复占号；`--id/--name/--部分/--目标` 可省略（给了必须与记录一致）。旧的无 `--requestId` 调用保持原行为但受新号校验约束（标 legacy）。
+  - `记账.py attach --requestId R --itemKey K --window <会话> [--order ...]` / `add-stage --requestId R --itemKey K`：按预留记录推进 `registered`，不再重复占号；`--id/--name/--部分/--目标` 可省略；`--id` 与预留号不一致不拒绝，以预留号为准并输出「警告：以预留号 X 为准，忽略传入的 stageId Y」（P9/T19/T29）。旧的无 `--requestId` 调用保持原行为但只按「编号唯一、不重用」校验（标 legacy）。
 
 ### 普通 dispatch 新路径（带 requestId）
 
-- `dispatch` 的 `kind:"new"` 目标可带：`requestId`（稳定请求键）、`itemKey`（项键，缺省取本批下标）、`stageId`（可选；外部已预留时带上，和记录不符即拒绝）、`orderPath`（发单相对路径，透传登记/封存）、`name`（目录/登记用短名；缺省从标题 `<编号> <名称>` 解析）、`part`（缺省 `P0`）、`taskType`（缺省 `实施`）。旧调用不传 `requestId` 走 legacy 标题带号路径，行为不变。
+- `dispatch` 的 `kind:"new"` 目标可带：`requestId`（稳定请求键）、`itemKey`（项键，缺省取本批下标）、`stageId`（可选；外部已预留时带上，和记录不符不拒绝、以预留号为准并写入 `warnings`）、`orderPath`（发单相对路径，透传登记/封存）、`name`（目录/登记用短名；缺省从标题 `<编号> <名称>` 解析）、`part`（缺省 `P0`）、`taskType`（缺省 `实施`）、`requireMostSpecific`（可选布尔，默认 false；true 时目标非最具体严格拒绝）。旧调用不传 `requestId` 走 legacy 标题带号路径，行为不变。
 - 新路径顺序：校验授权/参数/目标 → `reserve-stage`（可在成文前先由总控调用取得 `stageId`，再写带编号的发单/标题/目录并带同一 `requestId` 调用）→ 开窗 → `attach --requestId` 登记 → 封存 → 投递。返回项保留旧字段并新增 `stageId`、`requestId`（重放带 `replayed:true`）。
 - 同请求重放：已完成直接返回 `结果`（`replayed:true`），不重复占号/开窗/登记/封存/投递；同请求同键异内容（含载荷哈希不同）返回 `request_conflict` 零副作用；标题只作展示，识别与封存均用预留记录里的 `stageId`，标题改名不脱钩。
 - 失败恢复矩阵：开窗明确失败记 `failed`（无窗，可同请求重开窗）；开窗结果未知停在 `opening`，禁止盲目重开，先对账宿主窗口再用 `stage-step --步骤 window_opened --窗口 <id>` 续跑（确认无窗则 `--步骤 opening --状态 failed --错误 <原因>` 后重放）；登记失败保留窗口与号，只重试登记；封存失败不发首条，修好 `dsh-checks` 后只重试封存/投递；投递失败只重试投递；成功写 `done`+结果。
-- 队列：满槽时先预留并进队列，票据带 `requestId/itemKey/stageId`；出队占用槽位前重验调用方仍是本项目总控/授权有效、目标仍 active 且正式、部分仍存在；失效记 `queue-blocked`（`reason`/`error` 可读）并置预留 `blocked`，不开窗不投递。插件/进程重启后同一 `requestId` 重放读取持久预留记录，不重复开窗或投递。
+- 队列：满槽时先预留并进队列，票据带 `requestId/itemKey/stageId`；出队占用槽位前重验调用方仍是本项目总控/授权有效、目标仍 active 且正式（`requireMostSpecific:true` 时仍要求最具体）、部分仍存在；失效记 `queue-blocked`（`reason`/`error` 可读）并置预留 `blocked`，不开窗不投递。插件/进程重启后同一 `requestId` 重放读取持久预留记录，不重复开窗或投递。
 
 ### 事件派发共用
 
@@ -540,3 +562,38 @@ python 账本\记账.py stage-status --requestId req-20261226-01 --itemKey 0 --j
   - 修复与只读路径放行：`save-requirement`、`restore-requirement`、`list-requirements` / `show` / 全景 GET 等只读查询不被守卫拦截；修复后可正常写。无硬编码 R 号/关键词/条数，合成新编号同样生效；`dispatch` 的入参 schema 与 `DISPATCH_DESCRIPTION` 不变。
 - **`list-requirements` 评估摘要**：人读输出追加 `评估摘要`（文件状态、生效/可注入/缺口数、关键缺口数、逐条生效缺口编号+原因、关键缺口、预算读数 `要求列表 N/1500 字（超出 M 字），K 条`）；`--json` 仍输出原始数组（可按受众过滤），不夹带派生字段；坏文件时人读明示 `broken`，`--json` 拒绝输出假空数组。
 - **自测**：`lib/switch/tests/P281_要求评估与关键授权协议.test.mjs`（评估器/文件状态/预算/真实要求只读动态校验与字段协议）与 `lib/dispatch/tests/P281_关键授权守卫.test.mjs`（dispatch/handoff/dispatch_stage/accept_stage/`记账.py` 写入口守卫、修复放行、旧错误优先与文件失败关闭）；同步 `P270-6` 中 `requirements-section.js` 与 `记账.py` 哈希（`要求.json` 50 条/26 生效不变；本单未改真实要求/账本/设置/发布物）。R49 对照与未解项见 `员工资料\P297_要求评估基线与关键授权守卫\过程稿\01_要求评估基线与关键授权守卫说明.md`。
+
+## P7：发布完整性检查、字符基线与工具上限单源（F3/F9）
+
+- **发布完整性门禁**：受保护文件清单在 `lib\switch\tests\发布完整性清单.json`（相对工程根路径 + SHA-256）。`P270-6` 的源文件哈希断言已从普通单元测试移到这里，由发布流程/发布门禁运行（开发工作区根）：
+  - 校验当前树：`node 成品/dsh-command-deck/lib/switch/tests/发布完整性检查.mjs --check`；全部一致退出 0，缺失/哈希不符/清单非法退出 1 并逐项打印路径与期望/实际。
+  - 授权改动受保护文件后更新清单：`node 成品/dsh-command-deck/lib/switch/tests/发布完整性检查.mjs --write`。
+  - 自测或临时工程可加 `--project <工程根> --manifest <清单路径>`；`lib\switch\tests\P323_发布完整性门禁.test.mjs` 用临时目录验证“原样通过、改文件/删文件/越界路径失败”。
+- **提示字符基线**：`lib\switch\tests\P270_提示字符基线.json` 由脚本生成，普通单元测试（`P270-7`）只校验测量可复跑、键集一致、各项不高于基线上限（只减不增）以及合计结构自洽，不再手写 12 个数字。授权改动提示文本后在开发工作区根更新基线：
+  `node 成品/dsh-command-deck/lib/switch/tests/P270_基线更新.mjs --plugin 成品/dsh-command-deck --project . --data 员工资料/P270_插件精简第1轮提示规则与基线/过程稿/基线数据`
+- **工具上限与枚举单源（F9）**：`lib\common\工具契约.js` 导出 `DISPATCH_MAX_BATCH_TARGETS=50`、`DISPATCH_ROUTE_PAIR_FIELDS`/`DISPATCH_REASONING_FIELD`、`REPORT_TEXT_MIN_CHARS`/`REPORT_TEXT_MAX_CHARS=2000`、`REPORT_EVIDENCE_MAX_ITEMS=3`、`REPORT_STATUSES`/`COMPLETION_REPORT_STATUSES`/`REPORT_STATUSES_REQUIRING_REASON`、`REPORT_FIELDS`。`lib\dispatch\index.js` 的 `DISPATCH_DESCRIPTION` 与 `dispatch` 参数 schema/校验、`lib\dispatch\receipt.js` 的 `normalizeReportInput` 校验、`lib\presets\lib\report-tools.js` 的 `REPORT_RESULT_DESCRIPTION` 与 `report_result` 参数 schema 都从该模块引用；调整上限或枚举只改这一处。`lib\dispatch\tests\P323_上限契约.test.mjs` 断言说明/schema/校验同源与 50/2000/3 边界行为。
+
+## P9：门禁减负与最具体改告警
+
+- **判据门禁降为告警（L16）**：`记账.py attach --order` 仍硬拒发单不存在/不可读、缺 `## 判据` 小节、空小节；每条判据缺命令/证据落点/〔主观〕只打「警告：」并继续登记/保留登记成功。`dispatch` 新路径与旧路径都从 `记账.py` 输出提取「警告：」行进结果 `warnings`（可见、不静默）；`dispatch_stage` 结果同样带 `warnings`。`--order` 帮助与规则文本同步。
+- **编号唯一不重用（L11）**：旧入口 `attach`/`add-stage` 只拒已存在或已预留的编号；未使用但小于当前最大号的编号放行。新派发仍由 `reserve-stage` 按最大号+1 分配，不重用已用号；规则/文档措辞改为“编号唯一、不重用”。
+- **最具体默认告警 + 严格开关（T20/L06）**：目标合法但非最具体时默认放行并返回 `warnings`（`goal.js`、`check_link_goal`、`dispatch`、`dispatch_stage` 一致）；`dispatch` 目标可选 `requireMostSpecific`（默认 false），`dispatch_stage` 参数与 `记账.py reserve-stage`/`attach`/`add-stage` 的 `--要求最具体` 为严格开关。目标不存在/非 confirmed/非 active/同环节挂多目标仍硬拒；`link-stages` 仍要求最具体。
+- **流程耦合清理（T22/T25/T19/T29/L18）**：带 `newChildGoal` 时即使 `autoStage:false` 也自动完成本次登记；移除 `prepareNewTarget` 里 `project_not_found` 的二次工程检查（`guard.js` 的 cwd/工程命中校验与 `reserve-stage` 兜底仍在）；带 `requestId` 的新路径 `stageId` 与预留号不一致时以预留号为准并写 `warnings`（不拒绝）；`attach --计划`/`add-stage --计划` 的历史计划异常（不存在/非待办/已排别的环节等）只打「警告：」并继续登记，合法待办仍按原逻辑承接。
+- **自测**：`lib\dispatch\tests\P9_门禁减负与最具体告警.test.mjs`（覆盖上述各分支，临时影子工程 + 当前 `记账.py`），并同步 P255/P306/P321 等因行为变化而调整的旧期望。
+
+## P11：目标校验单一策略收口（F2）
+
+- **JS 唯一策略**：`lib\dispatch\goal.js` 是 JS 侧唯一的目标校验实现与错误/警告构造器。导出 `validateGoalForDispatch()`（统一入口）、`goalValidationError()`（统一错误 `{name:"GoalValidation",code,message}`）与 `goalMostSpecificWarning()`（唯一告警文案）；`validateGoal()` / `validateNewChildGoal()` 仍作为同一策略的底层函数供直接调用，错误码与文案同源。`index.js` 的 `checkGoalForCwd` / `prepareNewTarget`（`dispatch` `kind:"new"`）与 `flow.js` 的 `validateDispatch`（`dispatch_stage`）不再自行判断目标存在/状态/最具体/重复挂载/子目标，只调用 `validateGoalForDispatch()`；同一情形在两条入口得到同一 `code` 与同一 `message`（`dispatch_stage` 校验失败结果另带 `goalError`，保留原外层 `code:"validation_failed"`）。
+- **两层门禁都保留**：JS 预检在开窗、占号、写发单、写账本之前快速失败；`账本\记账.py` 的 `check_link_goal`、`check_new_child_args`、`prepare_new_child_goal` 等仍是写盘前的最终门禁（`reserve-stage`/`attach`/`add-stage`/`link-stages`/`goal-event`），不删除、不放松。`dispatch_stage` 在 `记账.py` 最终拒绝时把 `拒绝：goal_*：…` 解析为同形状 `goalError` 返回。
+- **错误码对齐**：`记账.py` 的目标拒绝信息统一为 `拒绝：<错误码>：<原因>`，错误码与 JS 共用同一组：`goal_invalid`、`goal_not_active`、`goal_not_specific`、`goal_conflict`、`goal_depth_exceeded`、`goal_tree_invalid`。非最具体告警两侧逐字一致（`警告：目标 … 下已有进行中的子目标（…），不是最具体目标；默认仅告警放行…`），同一派发结果里经 `warnings` 去重后只出现一次。
+- **共享一致性夹具**：`lib\common\目标校验一致性夹具.json` 定义同一批合法/非法输入（缺失 goalId、形状错、不存在、候选/非 confirmed、非 active、已挂其他目标、同环节重复挂载、非最具体默认/严格、newChildGoal 三项缺失、父目标非 active、拆解层数超限、坏目标树等）及期望；`lib\dispatch\tests\P11_目标校验单一策略.test.mjs` 用同一夹具分别跑 JS 单一策略与真实 `记账.py`，断言两侧接受/拒绝、错误码、目标字段与告警一致，并断言 `index.js`/`flow.js` 不再包含独立目标策略。一致性矩阵与 P9 回归读数见 `员工资料\P11_目标校验单一策略收口\成品\01_目标校验收口说明.md`。
+- **P9 行为不变**：默认非最具体只告警放行（`warnings` 恰一条）；`requireMostSpecific:true` 继续透传 `记账.py --要求最具体` 并严格拒绝（`goal_not_specific`）；`link-stages` 仍严格要求最具体；非法目标仍硬拒。`settings-section.js` 提示正文、`completion-gate.js`、计划树、看板与工具速查未改。
+- **自测**：`node --test "成品/dsh-command-deck/lib/dispatch/tests/*.test.mjs"`（含 `P11_目标校验单一策略.test.mjs`）；`记账.py` 的 `reserve-stage --目标` 改为由 `check_link_goal` 报 `goal_invalid`（缺必填不再由 argparse 直接退出），与 JS 缺失 goalId 错误码一致。
+
+## P14：总控预设裁剪与商讨方案文档写权限
+
+- **新增 `preset-orchestrator`（config id `orchestrator`、显示名「总控」、order 40）**：根 `cordis.patch.yml` 的 insert 在 `preset-explorer` 之后新增一行。`plugins` 按宿主 standard 删行后保留 `persona`、`agent-instructions`、`time-context`、`tool-bash`、`tool-pwsh`、`tool-fs`（read/readImage/write/edit/applyPatch 全开）、`tool-fs-search`、`tool-jobs`、`compaction` 组、`tool-ask-user`、`tool-todo`、`tool-web`，另挂 `orchestrator-tools` 白名单闸；删掉 planning 组、command-goal/tool-goal、skill-filesystem/tool-skill（技能目录注入随之消失）、tool-schedule、delegation 整组（子代理全套含 `subagent_codex`）、tool-cordis、present、tool-document、tool-plugin-manager/tool-plugin-market。宿主当前 standard 定义里没有 `progress-updates` 插件行，本预设未加不可解析的占位行；工具面仍是方案要求的常驻 17 + 按开关 7。
+- **精确名字白名单闸（`lib\presets\lib\orchestrator-tools.js`）**：只放行 9 个精确名字：`dispatch`、`handoff`、`dispatch_stage`、`accept_stage`、`goal_event`、`git_status`、`git_begin`、`git_accept`、`git_rollback`；其余宿主全局工具（含 `dispatch_x`/`git_status_x` 等近似名、浏览器、时间线、`report_progress`/`report_result`、子代理、排期、目标、present、skill、document、cordis、plugin_manager、MCP、`load_workspace_dependencies` 与未知新工具）逐个 `ctx.tools.restrict({ deny: [name] })` 摘除。预设自带插件工具（read/write/edit/apply_patch/glob/grep/pwsh/read_image/job_*/todo_write/web_*/ask_user_question）不在摘除范围。fail-closed：`getAll` 缺失/抛错/非数组时对已知宿主全局工具静态名单逐个 deny 并写告警，表恢复后经 `tools/change` 按全量补齐；`tools/change` 合并到下一轮微任务重算，已摘不重复 restrict；诊断写 `<DSH_HOME>\logs\orchestrator-tools.log`（config.logFile 可覆盖，写失败不崩）；非法配置不崩也不能放宽白名单；不做前缀匹配。
+- **handoff 预设**：`dsh-handoff.config.preset` 由空串改为 `orchestrator`；已有会话、手动选 standard、指挥开关接管流程不变。`交接预设.test.mjs` 断言 10 条 insert 与 `preset` 配置，并保留空串分支对照。
+- **商讨窗方案文档写权限（G6）**：`lib\common\window-identity.js` 新增 `isDiscussPlanDocumentPath`（只认 `总控\成品\商讨-<主题>\成品\*.md` 五段、直接 `.md` 文件）；`lib\dispatch\guard.js` 只对商讨窗（role=normal、mode=discuss）的 `write`/`edit`/`apply_patch` 放行该路径；shell/document_*/report_progress 仍拒，其他受保护路径、越界、非 `.md`、子目录仍拒；员工/只读探查/总控/普通窗角色不变。测试见 `lib\discuss\tests\P14_商讨方案文档写权限.test.mjs`。
+- **自测**：`lib\presets\tests\P14_总控预设与白名单闸.test.mjs`（静态结构 + 白名单/fail-closed/tools-change/日志/非法配置 8 条）、`lib\discuss\tests\P14_商讨方案文档写权限.test.mjs`（路径矩阵 4 条）；`P270` 提示基线未改。真机总控窗工具集合、`<available_skills>` 消失与 `contextBreakdown.toolsTokens` 对比押后到宿主重启后核对。

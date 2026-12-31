@@ -10,7 +10,7 @@
   backfill-events / add-requirement / set-requirement / save-requirement /
   list-requirements / checkpoint / goal-event / restore-requirement /
   retry-event / classify-requirement / link-stages / set-evidence /
-  set-adapter / show-adapter / rewrite-debt
+  set-adapter / show-adapter / rewrite-debt / plan-add / plan-remove
 其它一律报错、退出码 2。
 
 checkpoint 是员工中途留检查点的唯一写入口（P164）：只向同目录的 进度检查点.jsonl
@@ -32,10 +32,9 @@ attach 是「开窗一步做完」的唯一入口（P80）：插件开窗成功�
 推到 已发 → 除 --no-brief 外重生成本目录的 简报.md（跑同目录的 简报生成.py）。
 参数：--id / --name 必填，--part 缺省 P0，--window 会话 id，--order 发单路径，--no-brief 跳过简报。
 建环节时 --part 指的部分必须已在账本里（没有就报错、一个字节不写），与 add-stage 同一口径。
-登记前先过发单门禁 check_order_gate（P141 + P148）：发单里要有「根因假设：……；上游：……」，
-`## 判据` 小节里每条都要有复跑入口——反引号命令、盘符或斜杠路径、或显式标 〔主观〕；
-缺一条就退出码 2、账本一个字节不写，逐条点出第几条缺什么、怎么补。体检通过后先打印一行
-「判据体检：N 条，主观 K 条」，再走建环节与提交。
+登记前先过发单门禁 check_order_gate（P148/P9）：发单文件必须存在可读、有 `## 判据` 小节且至少一条；
+条目缺复跑入口（反引号命令、盘符或斜杠路径、或显式标 〔主观〕）只打「警告：」不阻断，仍登记并
+在输出中逐条提示；缺文件、缺小节或空小节仍退出码 2、账本一个字节不写。
 幂等：环节已在、窗口相同、状态已不是 未发 → 一行「已存在」，一个字节不写，简报也不重生成。
 输出一行带 id / 名称 / 状态 / 窗口 / 动作，中文可读，直接能贴进投递日志。
 它不报「退回次数」「回执」，也不改已有环节的 名称 与 部分 —— 那两项以账本为准。
@@ -144,8 +143,9 @@ P191/P255 任务必挂目标与总控拆解（目标树.json goals[].stageIds �
   attach 在同一把锁、同一次 commit 里写 账本.json、指挥开关.json（需要时）与 目标树.json：
   把环节编号追加进目标 stageIds（去重保序）；同目标重放幂等不重复追加；简报失败时三份文件一起回滚；
   成功行保留「登记：id=…」前缀并打「目标=<稳定id>」。add-stage 同口径，只写 账本.json 与 目标树.json。
-- 最具体：目标下已有进行中的子目标时，新环节必须挂到其中某个进行中子目标；其下没有进行中子目标
-  时才可挂父目标。同一环节只能属于一个目标。
+- 最具体（P9 起降为告警）：目标下已有进行中的子目标时，默认仍放行挂父目标并打「警告：…不是最具体」；
+  显式 --要求最具体（dispatch/dispatch_stage 的 requireMostSpecific=true）才严格拒绝。link-stages 仍要求最具体。
+  同一环节只能属于一个目标。
 - 总控拆解只在建环节同笔发生：attach/add-stage 带 --新子目标 <标题> --新子目标验收口径 <口径>
   --新子目标依据 <依据>（可选 --新子目标id <稳定id>）时，在同一提交里建子目标（parentId=父目标、
   source=confirmed、status=active、来源=总控拆解、依据、创建者、createdAt）并把新环节挂到它下面；
@@ -178,11 +178,13 @@ P199 全景验收凭据（候选脚本先验，真实账本与本脚本由总控
   同值重放不写盘、不留新备份；校验全部通过才在文件锁内走 commit（原子替换、写前/写后留底），
   写后从磁盘回读逐项核对，不符则还原调用前原字节并报错。只写 账本.json，不改其它账本数据。
 
-编号规则（P123）：一个工程只用一个前缀，序号只增不减。add-stage 与 attach 建环节时
+编号规则（P123/P9）：一个工程只用一个前缀，编号唯一、不重用。add-stage 与 attach 建环节时
 走同一条校验 check_new_stage_id —— 形状是 ^[A-Z]{1,2}[0-9]{1,4}$（如 P12、AB3），
 不符就拒；账本已有环节时，新编号的前缀必须是本工程出现次数最多的那个前缀
-（并列取最早出现的），序号必须大于该前缀现有最大号，破了任一条都拒，并打印一行
-「建议编号：<前缀><最大号+1>」；账本里一个合规编号都没有时只校验形状，首个编号定前缀。
+（并列取最早出现的），且该编号不能在账本里或已被预留占用；破了任一条都拒，并打印一行
+「建议编号：<前缀><最大号+1>」。未使用但小于当前最大号的编号放行（编号只要求唯一、不重用）；
+新派发仍由 reserve-stage 预留分配，分配按最大号+1、不重用已用号。账本里一个合规编号都没有时
+只校验形状，首个编号定前缀。
 拒绝一律退出码 2、账本一个字节不写。已有环节的编号不再回头改（历史混排前缀靠新单收敛）。
 
 打回只有一条路（P107）：reject 子命令做 待验收 → 已发 并把 退回次数 +1（已是 2 时
@@ -202,9 +204,10 @@ init-project 是零起点新项目的唯一入口（幂等）：
      不会各读旧表、互相覆盖（P107）；取锁顺序固定为 登记表 → 目标账本目录；
   2. 在 <root>\\账本\\ 建 账本.json（工程=项目名、批次=B1、部分=[P0]、环节=[]、
      总控.sessionId=null）/ 挂账.json（[]）/ 决策.json（[]）/ 指挥开关.json，
-      并复制本脚本、简报生成.py、交接包生成.py、摘要索引生成.py 到 <root>\\账本\\（记账.py 的 BASE 是脚本所在目录，
-      新项目要自己那份，四份 JSON 才会跟着新项目走；交接第②步要跑 简报生成.py，
-      第④.5 步要跑 交接包生成.py，缺了它新工程第一次交接就只能走降级路径；
+      并先复制 现状生成.py，再复制本脚本、简报生成.py、交接包生成.py、摘要索引生成.py 到 <root>\\账本\\
+      （记账.py 的 BASE 是脚本所在目录，新项目要自己那份，四份 JSON 才会跟着新项目走；
+      现状生成.py 是状态与文档的唯一实现，交接包生成.py 无条件委托它、简报生成.py 只消费它，
+      所以必须先放 现状生成.py 再放 简报生成.py 与 交接包生成.py；
       摘要索引生成.py 让新工程的 账本\\索引\\ 也能自动重生）；
   3. 共用规则写进 <root>\\AGENTS.md（总控专属规则由插件按总控身份注入，不进模板）：
      宿主的会话一进新工程根就自动加载它。目标不存在 → 整份写同层的 规则模板.md；已存在 → 原文
@@ -255,6 +258,12 @@ P225/P306 计划账本（账本\计划.json；顶层数组，数组顺序＝显�
 - P306 起停新增：add-requirement --计划步骤 不再创建计划，传入即拒绝（退出码 2、零副作用，不写
   要求.json、不占 R/N 号、不创建或改写 计划.json、不留底、不记流水）；历史 计划.json 仍可读取、
   承接、完成、放弃，不自动删除、改写或清空。
+- P12 起直接维护：plan-add --动作 <一句话> [--来源要求 R#] [--来源目标 goal-…] 新建 待办 计划
+  （缺失时创建 计划.json 数组，编号=现有最大 N 数字+1，已放弃/完成也计数不复用；写满 11 字段，
+  历史=[{时间,动作:"建立",操作者}]）；来源要求只校验 R# 形状，来源目标须在 目标树.json 中存在且
+  source=confirmed。plan-remove --编号 N# 把 待办/已排单 计划置 放弃（更新 更新时间/操作者，历史追加
+  放弃；已排单保留 承接环节 并清空 等），已是 放弃/完成 或不存在 → 退出码 2、零副作用。
+  add-requirement --计划步骤 仍停用（传入即拒绝、退出码 2、零副作用）；历史承接/完成/放弃保留。
 - 每条固定 11 个字段：编号（N1 起，max(现有编号数字)+1，已用号含完成/放弃永不复用不重排）、
   动作（去首尾空白后非空、≤80 个 Unicode 码点）、状态（待办/已排单/完成/放弃）、
   来源要求（R# 或 ""）、来源目标（正式目标稳定内部 id 或 ""）、承接环节（P# 或 ""）、
@@ -268,13 +277,14 @@ P225/P306 计划账本（账本\计划.json；顶层数组，数组顺序＝显�
 - 入口全是现有命令的可选参数，计划部分与主操作同一把锁、同次全量校验、同一次 commit 写盘：
   add-requirement ... --计划步骤 ...（P306 停新增）：明确拒绝、退出码 2；不创建计划、不占号、零副作用。
   attach ... --计划 N1 / add-stage ... --计划 N1：待办 → 已排单、承接环节=本次 --id、等=回执，
-    历史追加 排单；计划不存在/非待办/已排给别的环节/本环节已承接另一条计划 → 整单拒绝零改动；
+    历史追加 排单；计划不存在/非待办/已排给别的环节/本环节已承接另一条计划 → P9 起仅警告，继续登记；
     成功短回执多一行「已挂计划 N1 → P#」（幂等重放注明未改动）。
   set-state --id P# --to pass：正常迁移成功后同次把该环节承接的 已排单 计划置 完成，
     更新时间/操作者、历史追加 完成；其它 --to 与 reject 子命令不完成、不改计划。
   add-decision ... --放弃计划 N1：可重复给多个不同 N#；仅 待办/已排单 → 放弃，历史追加 放弃；
     不存在或已是 完成/放弃 → 整单拒绝，决策不写；成功短回执多一行「计划：N1 放弃」。
-- 计划文件缺省当 []；P306 起不再新建 计划.json，只对已有历史文件做读取、承接、完成、放弃；
+- 计划文件缺省当 []；P306 的 add-requirement --计划步骤 旧入口不再新建 计划.json（只对已有历史文件做
+  读取、承接、完成、放弃）；P12 的 plan-add 才新建 计划.json（plan-remove 只改写已有文件）；
   不带上述参数的旧调用不读不写 计划.json，输出/事件/备份与旧版一致。
   计划.json 进 PROTECTED_NAMES：写前/写后留底到 账本\备份\，与其它数据文件共用最近 30 份轮转；
   计划部分写后从磁盘回读全量校验，失败由 commit 按调用前原字节回滚全部已替换文件；
@@ -535,7 +545,8 @@ GOAL_HELP = (
     "目标必挂与总控拆解（P255）：\n"
     "  - attach / add-stage / link-stages 与派活工具 dispatch kind:\"new\"、dispatch_stage 一律必须挂目标稳定内部 id\n"
     "    （goal-<12位十六进制>，可带 -序号）：目标须存在、source=confirmed（正式确认；候选不算）、status=active（进行中）。\n"
-    "  - 最具体：目标下已有进行中的子目标时，新环节必须挂到其中某个进行中子目标；其下没有进行中子目标时才可挂父目标。\n"
+    "  - 最具体（默认告警、可选严格）：目标下已有进行中的子目标时默认仍放行并打警告；显式 --要求最具体\n"
+    "    （dispatch/dispatch_stage 的 requireMostSpecific=true）才严格拒绝；建议优先挂最具体子目标。\n"
     "  - 同一环节只能属于一个目标；attach/add-stage/dispatch 挂到第二个目标一律拒绝、零副作用。link-stages 精确设置某目标\n"
     "    stageIds，同样只收进行中且最具体的目标；同一环节已在别的目标下时拒绝。\n"
     "  - 总控拆解只在建环节同笔发生：attach/add-stage --新子目标 <标题> --新子目标验收口径 <口径> --新子目标依据 <依据>\n"
@@ -591,6 +602,10 @@ PLAN_ID_RE = re.compile(r"^N([1-9][0-9]*)$")
 PLAN_REQ_REF_RE = re.compile(r"^R[1-9][0-9]*$")
 PLAN_HELP = (
     "计划账本（P225/P306，历史兼容）：账本\\计划.json 是顶层数组，数组顺序＝显示/执行顺序，只由 记账.py 写。\n"
+    "  P12 起直接维护：plan-add --动作 <一句话> [--来源要求 R#] [--来源目标 goal-…]\n"
+    "    新建 待办 计划（缺 计划.json 时创建；编号=现有最大 N 数字+1，已放弃/完成也计数不复用；写满 11 字段）；\n"
+    "    plan-remove --编号 N# 把 待办/已排单 计划置 放弃（移出待办视图，保留承接环节、等清空、历史追加 放弃；\n"
+    "    已是 放弃/完成 或不存在 → 拒绝、退出码 2、零副作用）；两者写后回读校验、备份、失败回滚。\n"
     "  P306 起停新增：add-requirement 的 --计划步骤 不再创建计划，传入即拒绝（退出码 2、零副作用）；\n"
     "    历史 计划.json 仍可读取、承接、完成与放弃，不自动删除、改写或清空。\n"
     "  字段（每条固定 11 项）：编号 N1 起只增不复用 / 动作（去首尾空白后 1–80 个 Unicode 码点）/\n"
@@ -606,8 +621,9 @@ PLAN_HELP = (
     "        迁移成功后同次把该环节承接的 已排单 计划置 完成；其它 --to 值与 reject 子命令不完成任务计划。\n"
     "    add-decision ... --放弃计划 N1\n"
     "        记决策的同时把 待办/已排单 计划置 放弃；不存在或已完成/已放弃 → 整单拒绝，决策不写。\n"
-    "  一条环节最多承接一条计划；计划不存在/非待办/已排给别的环节 → 整单拒绝，零改动。\n"
-    "  计划.json 已存在时照常读取与全量校验（坏文件拒绝、退出码 4、零写入）；不再新建 计划.json。\n"
+    "  一条环节最多承接一条计划；计划不存在/非待办/已排给别的环节 → 仅打警告并继续登记（P9 起不阻断）。\n"
+    "  P306 旧入口（add-requirement --计划步骤 已停用，不新建）：计划.json 已存在时照常读取与全量校验（坏文件拒绝、退出码 4、零写入）；不再新建 计划.json。\n"
+    "  P12 新入口 plan-add / plan-remove 直接维护计划账本，plan-add 在缺失时创建 计划.json。\n"
     "  不带计划参数的命令不读写 计划.json，输出/事件/备份与旧版一致。\n"
     "  备份：计划.json 与其它账本数据共用 账本\\备份\\ 与最近 30 份轮转；历史以 计划.json 的 历史 为权威。"
 )
@@ -1662,6 +1678,15 @@ def find_plan(plans, pid):
     return None
 
 
+def abandon_plan_item(target, at, operator):
+    """把 待办/已排单 计划置 放弃：保留 承接环节，清空 等，写更新时间/操作者并追加 放弃 历史。"""
+    target["状态"] = "放弃"
+    target["等"] = ""
+    target["更新时间"] = at
+    target["更新操作者"] = operator
+    target["历史"].append({"时间": at, "动作": "放弃", "操作者": operator})
+
+
 def verify_plan_saved(expected):
     """写后回读 计划.json 全量校验并与期望逐字段比对；不一致抛 LedgerError 由 commit 回滚。"""
     saved = load_plans()
@@ -1671,37 +1696,42 @@ def verify_plan_saved(expected):
 
 
 def assign_plan_to_stage(plans, raw_pid, stage_id, stage_exists, at, by):
-    """attach/add-stage 承接计划：返回 (是否改动, 拒绝原因或 None, 短回执句)。
+    """attach/add-stage 承接计划：返回 (是否改动, 警告或 None, 短回执句)。
 
-    只有 待办 可排单；已排单且承接环节就是本次环节＝幂等重放（要求该环节原本已在账本）。
-    一条环节最多承接一条计划：任何别的计划（含已放弃/已完成）的 承接环节 指向本环节即拒绝。
+    P9（L18）：历史计划情况（不存在/非待办/已排给别的环节/本环节已承接另一条）不再拒绝登记，
+    只返回可读警告并继续。只有 待办 可排单；已排单且承接环节就是本次环节＝幂等重放（要求该环节
+    原本已在账本）。一条环节最多承接一条计划。
     """
     if not isinstance(raw_pid, str) or raw_pid.strip() == "":
-        return False, "--计划 必须给 N# 编号（N + 正整数，如 N1）", ""
+        return False, "警告：--计划 必须给 N# 编号（N + 正整数，如 N1）；本次不承接计划，继续登记", ""
     pid = raw_pid.strip()
     if PLAN_ID_RE.match(pid) is None:
-        return False, "--计划 %s 不是 N# 形式（N + 正整数，如 N1）" % one_line(pid), ""
+        return False, ("警告：--计划 %s 不是 N# 形式（N + 正整数，如 N1）；本次不承接计划，继续登记"
+                       % one_line(pid)), ""
     if not isinstance(stage_id, str) or STAGE_ID_RE.match(stage_id) is None:
-        return False, ("环节编号 %s 形状不合规，不能承接计划（要 1–2 个大写字母 + 1–4 位数字，如 P225）"
-                       % one_line(str(stage_id))), ""
+        return False, ("警告：环节编号 %s 形状不合规，不能承接计划（要 1–2 个大写字母 + 1–4 位数字，如 P225）；"
+                       "继续登记" % one_line(str(stage_id))), ""
     target = find_plan(plans, pid)
     if target is None:
-        return False, "计划 %s 不存在，不能挂单；独立计划账本已停新增，不再创建计划条目，请核对 计划.json 与 N#" % pid, ""
+        return False, ("警告：计划 %s 不存在，不能挂单（独立计划账本已停新增，不再创建计划条目，"
+                       "请核对 计划.json 与 N#）；继续登记" % pid), ""
     for other in plans:
         if other is not target and other.get("承接环节") == stage_id:
-            return False, ("环节 %s 已由计划 %s 承接（状态=%s），不能再挂计划 %s；一条环节最多承接一条计划"
+            return False, ("警告：环节 %s 已由计划 %s 承接（状态=%s），不能再挂计划 %s；"
+                           "一条环节最多承接一条计划，本次不承接，继续登记"
                            % (stage_id, other["编号"], other["状态"], pid)), ""
     status = target["状态"]
     if status == "已排单":
         if target["承接环节"] == stage_id:
             if stage_exists:
                 return False, None, "已挂计划 %s → %s（已排单，幂等未改动）" % (pid, stage_id)
-            return False, ("计划 %s 记为已排单给 %s，但账本里没有该环节，状态不一致，不能当作幂等重放；"
-                           "请先核对 计划.json 与 账本.json" % (pid, stage_id)), ""
-        return False, ("计划 %s 已排单给环节 %s，不能再挂给 %s；只有 待办 可排单（或同一环节的幂等重放）"
-                       % (pid, target["承接环节"], stage_id)), ""
+            return False, ("警告：计划 %s 记为已排单给 %s，但账本里没有该环节，状态不一致，不能当作幂等重放；"
+                           "请核对 计划.json 与 账本.json，本次继续登记" % (pid, stage_id)), ""
+        return False, ("警告：计划 %s 已排单给环节 %s，不能再挂给 %s；只有 待办 可排单（或同一环节的幂等重放），"
+                       "本次不承接，继续登记" % (pid, target["承接环节"], stage_id)), ""
     if status != "待办":
-        return False, "计划 %s 状态为 %s，只有 待办 可排单（或同一环节已排单的幂等重放）" % (pid, status), ""
+        return False, ("警告：计划 %s 状态为 %s，只有 待办 可排单（或同一环节已排单的幂等重放），"
+                       "本次不承接，继续登记" % (pid, status)), ""
     target["状态"] = "已排单"
     target["承接环节"] = stage_id
     target["等"] = "回执"
@@ -1717,6 +1747,17 @@ def refuse(msg, code=2):
     if not any(mark in msg for mark in ("改用", "先", "请", "填", "补", "修法", "--")):
         print("修法：用 show --id <编号> 核对现值；各子命令参数与字段说明见 记账.py <子命令> --help。")
     return code
+
+
+def print_warnings(warnings):
+    """把「警告：」行的可读提示逐条打到 stdout，不阻断、不改退出码。"""
+    for item in warnings or []:
+        text = str(item or "").strip()
+        if text == "":
+            continue
+        if not text.startswith("警告："):
+            text = "警告：" + text
+        print(text)
 
 
 def prepare_dispatch(session_id):
@@ -1779,7 +1820,7 @@ TASK_MODE_VALUES = ("实施", "只读探查")
 TASK_MODE_FIELD = "任务模式"
 WRITE_PATHS_FIELD = "授权写路径"
 PY_PROTECTED_LEDGER_SCRIPTS = frozenset((
-    "简报生成.py", "交接包生成.py", "摘要索引生成.py", "生成规则模板.py", "复盘生成.py",
+    "现状生成.py", "简报生成.py", "交接包生成.py", "摘要索引生成.py", "生成规则模板.py", "复盘生成.py",
 ))
 
 
@@ -2018,7 +2059,7 @@ def reservation_by_stage_id(data, sid):
 def stage_prefix_ceiling(ledger, reservations=None):
     """本工程前缀与此前缀现有最大号（已落账环节 ∪ 全部预留记录）。
 
-    预留记录永不释放，所以终态记录也计入最大号（序号只增不减）。
+    预留记录永不释放，所以终态记录也计入最大号（分配按最大号+1、不重用已用号）。
     返回 (prefix, max_no) 或 None；账本没有合规编号时以预留记录里的多数前缀为准。
     """
     current = project_stage_prefix(ledger)
@@ -2069,15 +2110,15 @@ def next_reserved_stage(ledger, reservations, prefix_wanted=None):
 
 
 def check_new_stage_id(ledger, sid, reservations=None):
-    """新编号按「一个工程一个前缀 + 序号只增」校验：合规返回 None，不合规返回一行拒绝话术。
+    """新编号按「一个工程一个前缀 + 编号唯一、不重用」校验：合规返回 None，不合规返回一行拒绝话术。
 
-    P274：最大号同时计入 派发预留.json 里所有预留号（未终态/终态都不释放），
-    旧入口 attach/add-stage 不能绕过预留占用已预留的号或更小的号。
+    P9（L11）：旧入口 attach/add-stage 只拒绝账本里已存在或已被 派发预留.json 占用的编号；
+    未使用但小于当前最大号的编号放行。新派发由 reserve-stage 按最大号+1 分配、不重用已用号。
     """
     parts = stage_id_parts(sid)
     if parts is None:
         return ("拒绝：编号 %s 形状不对。正确形状是 1–2 个大写字母 + 1–4 位数字"
-                "（如 P12、AB3）；一个工程只用一个前缀、序号只增不减" % sid)
+                "（如 P12、AB3）；一个工程只用一个前缀、编号唯一、不重用" % sid)
     prefix, number = parts
     if reservations is None:
         reservations = load_reservations()
@@ -2089,10 +2130,12 @@ def check_new_stage_id(ledger, sid, reservations=None):
     if prefix != want_prefix:
         return ("拒绝：编号 %s 的前缀是 %s，本工程只用前缀 %s（一个工程一个前缀）；"
                 "建议编号：%s" % (sid, prefix, want_prefix, suggest))
-    if number <= max_no:
-        return ("拒绝：编号 %s 的序号 %d 不大于本工程前缀 %s 的现有最大号 %d"
-                "（含在途预留；序号只增不减）；建议编号：%s"
-                % (sid, number, prefix, max_no, suggest))
+    if find_stage(ledger, sid) is not None:
+        return ("拒绝：编号 %s 已存在（账本已有该环节；编号唯一、不重用）；建议编号：%s"
+                % (sid, suggest))
+    if reservation_by_stage_id(reservations, sid) is not None:
+        return ("拒绝：编号 %s 已被预留占用（编号唯一、不重用）；建议编号：%s"
+                % (sid, suggest))
     return None
 
 
@@ -2582,11 +2625,12 @@ def cmd_add_part(args):
     return 0
 
 
-def apply_reserved_record(args, reservations=None):
+def apply_reserved_record(args, reservations=None, warnings=None):
     """把 --requestId/--itemKey 预留记录应用到 attach/add-stage 的参数上。
 
     返回 (record, reservations, error)。无 requestId 时返回 (None, None, None)（旧入口）。
     同请求但字段与预留内容不一致、同号异窗、指纹不符一律拒绝且不写盘。
+    P9（T19/T29）：--id 与预留号不一致不再拒绝，以预留号为准并把差异追加进 warnings。
     """
     request_id = str(getattr(args, "requestId", None) or "").strip()
     if request_id == "":
@@ -2605,7 +2649,10 @@ def apply_reserved_record(args, reservations=None):
     sid = str(rec.get("编号") or "").strip()
     given_id = str(getattr(args, "id", None) or "").strip()
     if given_id and given_id != sid:
-        return None, None, ("request_conflict：--id %s 与预留编号 %s 不一致" % (given_id, sid))
+        if warnings is not None:
+            warnings.append("警告：以预留号 %s 为准，忽略传入的 stageId %s" % (sid, given_id))
+    if rec.get("要求最具体") is True and hasattr(args, "要求最具体"):
+        setattr(args, "要求最具体", True)
     setattr(args, "id", sid)
     given_name = str(getattr(args, "name", None) or "").strip()
     if given_name and given_name != str(rec.get("名称") or ""):
@@ -2709,7 +2756,8 @@ def cmd_reserve_stage(args):
     """P274：在项目锁内预留一个环节号并落 派发预留.json。
 
     同 requestId + 同项键 + 同指纹重放返回原记录（不改号）；同键异内容拒绝零写入。
-    新预留取 max(账本已有环节号, 所有预留记录号)+1，号只增不减、失败不释放。
+    新预留取 max(账本已有环节号, 所有预留记录号)+1，不重用已用号、失败不释放。
+    P9：目标非最具体默认只打警告；--要求最具体 或记录里的 要求最具体 才严格拒绝。
     """
     request_id = str(getattr(args, "requestId", None) or "").strip()
     item_key = reservation_item_key(args, "default")
@@ -2788,6 +2836,7 @@ def cmd_reserve_stage(args):
                    verify=lambda: verify_reservation_saved(request_id, item_key, compare_fields.get("编号")))
         print("预留：编号=%s 状态=%s requestId=%s 项键=%s 重放=1"
               % (compare_fields.get("编号"), compare_fields.get("状态"), request_id, item_key))
+        print_warnings(compare_fields.get("警告"))
         return 0
 
     if name == "":
@@ -2803,10 +2852,13 @@ def cmd_reserve_stage(args):
     if decl_error is not None:
         return refuse("拒绝：%s" % decl_error)
     goal_arg = getattr(args, "目标", None)
-    goal, goal_tree, goal_error = check_link_goal(
-        goal_arg, require_active=True, check_specific=child_decl is None)
+    require_ms = bool(getattr(args, "要求最具体", False))
+    goal, goal_tree, goal_error, goal_warnings = check_link_goal(
+        goal_arg, require_active=True, check_specific=child_decl is None,
+        require_most_specific=require_ms)
     if goal_error is not None:
         return refuse("拒绝：%s" % goal_error)
+    warnings = list(goal_warnings)
     parent_goal_id = str(goal["id"]).strip()
     prefix, number, alloc_error = next_reserved_stage(ledger, reservations, prefix_arg)
     if alloc_error is not None:
@@ -2876,6 +2928,8 @@ def cmd_reserve_stage(args):
         "步骤": {"reserved": step_entry("reserved", True, by, "预留：" + candidate_id)},
         "结果": None,
         "错误": None,
+        "要求最具体": require_ms,
+        "警告": warnings,
         "创建时间": stamp,
         "更新时间": stamp,
         "历史": [{"at": stamp, "by": by, "动作": "预留编号", "状态": "reserved", "编号": candidate_id}],
@@ -2885,6 +2939,7 @@ def cmd_reserve_stage(args):
            verify=lambda: verify_reservation_saved(request_id, item_key, candidate_id))
     print("预留：编号=%s 状态=reserved requestId=%s 项键=%s 重放=0"
           % (candidate_id, request_id, item_key))
+    print_warnings(warnings)
     return 0
 
 
@@ -3095,7 +3150,8 @@ def cmd_stage_step(args):
 
 def cmd_add_stage(args):
     ledger = load_ledger()
-    rec, reservations, reserve_error = apply_reserved_record(args)
+    warnings = []
+    rec, reservations, reserve_error = apply_reserved_record(args, warnings=warnings)
     if reserve_error is not None:
         return refuse("拒绝：%s" % reserve_error)
     raw_scope_paths, scope_path_error = parse_write_path_args(getattr(args, "授权写路径", None))
@@ -3115,19 +3171,21 @@ def cmd_add_stage(args):
     child_decl, decl_error = check_new_child_args(args)
     if decl_error is not None:
         return refuse("拒绝：%s" % decl_error)
-    goal, goal_tree, goal_error = check_link_goal(
-        goal_arg, require_active=True, check_specific=child_decl is None)
+    require_ms = bool(getattr(args, "要求最具体", False)) or bool(rec and rec.get("要求最具体"))
+    goal, goal_tree, goal_error, goal_warnings = check_link_goal(
+        goal_arg, require_active=True, check_specific=child_decl is None,
+        require_most_specific=require_ms)
     if goal_error is not None:
         return refuse("拒绝：%s" % goal_error)
+    warnings.extend(goal_warnings)
     goal_id = goal["id"].strip()
     parent_goal_id = goal_id
-    # 编号先过规则再报「已存在」：序号不大于最大号的编号（含已占用的号）直接给建议号，
-    # 比只说一句「已存在」更省事；账本里没有合规编号时这条放行，重复仍由下面拦。
+    if find_stage(ledger, args.id) is not None:
+        return refuse("拒绝：环节 %s 已存在" % args.id)
+    # P9（L11）：旧入口只拒绝已存在/已预留的编号；未使用但小于最大号的编号放行。
     bad_id = check_new_stage_id(ledger, args.id) if rec is None else None
     if bad_id:
         return refuse(bad_id)
-    if find_stage(ledger, args.id) is not None:
-        return refuse("拒绝：环节 %s 已存在" % args.id)
     if not any(p.get("id") == args.part for p in ledger["部分"]):
         return refuse("拒绝：部分 %s 不存在，先 add-part" % args.part)
     linked = stage_goal_links(goal_tree, args.id)
@@ -3140,10 +3198,10 @@ def cmd_add_stage(args):
     plan_arg = getattr(args, "计划", None)
     if plan_arg is not None:
         plans = load_plans()
-        plan_changed, plan_error, plan_note = assign_plan_to_stage(
+        plan_changed, plan_warning, plan_note = assign_plan_to_stage(
             plans, plan_arg, args.id, False, now(), event_by(args))
-        if plan_error is not None:
-            return refuse("拒绝：%s" % plan_error)
+        if plan_warning:
+            warnings.append(plan_warning)
     child_goal, child_created = None, False
     if child_decl is not None:
         child_goal, child_created, child_error = prepare_new_child_goal(
@@ -3235,6 +3293,7 @@ def cmd_add_stage(args):
           % (args.id, stage_dir_name(args.id, args.name), goal_part))
     if plan_note:
         print(plan_note)
+    print_warnings(warnings)
     return 0
 
 
@@ -3380,35 +3439,30 @@ def criteria_ok(text):
 
 
 def check_order_gate_detail(order):
-    """P141 + P148 的发单门禁：返回 (拒绝原因 或 None, 判据条数, 主观条数)。
+    """P148/P9 的发单门禁：返回 (拒绝原因 或 None, 判据条数, 主观条数, 警告列表)。
 
-    P141：发单里必须有「根因假设：…；上游：…」这一行。
-    P148：`## 判据` 小节里每条都要有复跑入口。缺小节、小节一条不写、任一条没入口都拒绝。
-    不传 --order 时放行（老脚本兼容），返回 (None, 0, 0)；传了但文件不存在也拒绝。
+    P9（L16）：文件不存在/不可读、缺 `## 判据` 小节、该小节为空（0 条）仍拒绝；
+    任一条缺命令/路径/〔主观〕只进警告列表，不阻断登记。
+    不传 --order 时放行（老脚本兼容），返回 (None, 0, 0, [])。
     """
     if not order:
-        return None, 0, 0
+        return None, 0, 0, []
     path = order if os.path.isabs(order) else os.path.join(
         os.path.dirname(os.path.dirname(P_LEDGER)), order)
     if not os.path.isfile(path):
-        return "拒绝：发单文件不存在（%s）；先写发单再登记" % order, 0, 0
+        return "拒绝：发单文件不存在（%s）；先写发单再登记" % order, 0, 0, []
     try:
         with open(path, encoding="utf-8") as handle:
             text = handle.read()
     except Exception as e:
-        return "拒绝：读不了发单文件（%s）：%s" % (order, e), 0, 0
-    if not re.search(r"根因假设[:：].*上游[:：]", text, re.S):
-        return ("拒绝：发单 %s 缺「根因假设：……；上游：……」这一行（照 总控\\发单\\00_发单模板.md 补）。"
-                "填之前先答三问：①这件事有几个真相源？②这条改法是不是要人额外记住一条约定？"
-                "③把上游某处改对，现象会不会自己消失？"
-                "只能说出「在哪儿拦一下」却说不出「改哪一层、为什么别处不再产生」，就是补丁，别开窗。" % order), 0, 0
+        return "拒绝：读不了发单文件（%s）：%s" % (order, e), 0, 0, []
     items = split_criteria(text)
     if items is None:
         return ("拒绝：发单 %s 缺「## 判据（我会逐条复算）」小节（照 总控\\发单\\00_发单模板.md 补）："
-                "每条判据都要带 `命令` 或证据路径，纯主观判断在条目里标 〔主观〕。" % order), 0, 0
+                "每条判据都要带 `命令` 或证据路径，纯主观判断在条目里标 〔主观〕。" % order), 0, 0, []
     if not items:
         return ("拒绝：发单 %s 的「## 判据」小节一条都没写；至少写一条带复跑入口的判据"
-                "（`命令`、证据路径，或标 〔主观〕）。" % order), 0, 0
+                "（`命令`、证据路径，或标 〔主观〕）。" % order), 0, 0, []
     subjective = 0
     bad = []
     for item in items:
@@ -3418,21 +3472,22 @@ def check_order_gate_detail(order):
         if criteria_ok(item["text"]):
             continue
         bad.append(item)
+    warnings = []
     if bad:
-        lines = ["拒绝：发单 %s 的「## 判据」有 %d 条缺命令/证据落点（共 %d 条）："
-                 % (order, len(bad), len(items))]
+        parts = []
         for item in bad:
-            lines.append("  第 %s 条：缺命令/证据落点，补命令、补证据路径（形如 成品\\证据\\01_xx.txt），"
-                         "或标 〔主观〕；原文：%s" % (item["label"], one_line(item["text"])[:40]))
-        lines.append("入口有三种：反引号命令、盘符或斜杠路径、标 〔主观〕。口径见 总控\\发单\\00_发单模板.md。")
-        return "\n".join(lines), len(items), subjective
-    return None, len(items), subjective
+            parts.append("第 %s 条「%s」" % (item["label"], one_line(item["text"])[:40]))
+        warnings.append(
+            "警告：发单 %s 的「## 判据」有 %d 条缺命令/证据落点（共 %d 条；不阻断，仍登记）：%s；"
+            "可补 `命令`、证据路径（形如 成品\\证据\\01_xx.txt）或标 〔主观〕"
+            % (order, len(bad), len(items), "、".join(parts)))
+    return None, len(items), subjective, warnings
 
 
 def check_order_gate(order):
-    """发单门禁（P141 + P148）：返回原因字符串 = 拒绝，None = 放行。
+    """发单门禁（P148）：返回原因字符串 = 拒绝，None = 放行。
 
-    P141 查根因假设那一行；P148 查 `## 判据` 小节每条有没有复跑入口。
+    P148 查 `## 判据` 小节每条有没有复跑入口。
     不传 --order 时放行（老脚本兼容）；传了但文件不存在也拒绝。
     """
     return check_order_gate_detail(order)[0]
@@ -3456,7 +3511,8 @@ def cmd_attach(args):
     账本、开关与目标树一起回滚到调用前。
     """
     ledger = load_ledger()
-    rec, reservations, reserve_error = apply_reserved_record(args)
+    warnings = []
+    rec, reservations, reserve_error = apply_reserved_record(args, warnings=warnings)
     if reserve_error is not None:
         return refuse("拒绝：%s" % reserve_error)
     raw_scope_paths, scope_path_error = parse_write_path_args(getattr(args, "授权写路径", None))
@@ -3474,17 +3530,21 @@ def cmd_attach(args):
             return refuse("拒绝：--目标 必填（旧入口无 --requestId 时）")
     window = getattr(args, "window", None) or None
     order = getattr(args, "order", None)
-    gate, criteria_total, criteria_subjective = check_order_gate_detail(order)
+    gate, criteria_total, criteria_subjective, gate_warnings = check_order_gate_detail(order)
     if gate:
         return refuse(gate)
+    warnings.extend(gate_warnings)
     goal_arg = getattr(args, "目标", None)
     child_decl, decl_error = check_new_child_args(args)
     if decl_error is not None:
         return refuse("拒绝：%s" % decl_error)
-    goal, goal_tree, goal_error = check_link_goal(
-        goal_arg, require_active=True, check_specific=child_decl is None)
+    require_ms = bool(getattr(args, "要求最具体", False)) or bool(rec and rec.get("要求最具体"))
+    goal, goal_tree, goal_error, goal_warnings = check_link_goal(
+        goal_arg, require_active=True, check_specific=child_decl is None,
+        require_most_specific=require_ms)
     if goal_error is not None:
         return refuse("拒绝：%s" % goal_error)
+    warnings.extend(goal_warnings)
     goal_id = goal["id"].strip()
     parent_goal_id = goal_id
     links = stage_goal_links(goal_tree, args.id)
@@ -3588,10 +3648,10 @@ def cmd_attach(args):
     plan_arg = getattr(args, "计划", None)
     if plan_arg is not None:
         plans = load_plans()
-        plan_changed, plan_error, plan_note = assign_plan_to_stage(
+        plan_changed, plan_warning, plan_note = assign_plan_to_stage(
             plans, plan_arg, args.id, stage_existed, now(), event_by(args))
-        if plan_error is not None:
-            return refuse("拒绝：%s" % plan_error)
+        if plan_warning:
+            warnings.append(plan_warning)
         if plan_changed:
             changed = True
             actions.append("挂计划")
@@ -3608,6 +3668,7 @@ def cmd_attach(args):
               % (stage.get("id"), stage.get("状态"), stage.get("员工窗口") or "无", goal_id))
         if plan_note:
             print(plan_note)
+        print_warnings(warnings)
         return 0
     if goal_link_needed:
         append_goal_stage(child_goal if child_goal is not None else goal, args.id)
@@ -3709,6 +3770,7 @@ def cmd_attach(args):
              goal_note, "+".join(actions), brief))
     if plan_note:
         print(plan_note)
+    print_warnings(warnings)
     return 0
 
 
@@ -4302,11 +4364,7 @@ def cmd_add_decision(args):
             if status not in ("待办", "已排单"):
                 return refuse("拒绝：计划 %s 状态为 %s，不能放弃（只有 待办 / 已排单 → 放弃）"
                               % (pid, status))
-            target["状态"] = "放弃"
-            target["等"] = ""
-            target["更新时间"] = at
-            target["更新操作者"] = operator
-            target["历史"].append({"时间": at, "动作": "放弃", "操作者": operator})
+            abandon_plan_item(target, at, operator)
             abandoned.append(pid)
     used = set()
     for d in decision:
@@ -4350,6 +4408,97 @@ def cmd_add_decision(args):
           % (n, date, one_line(args.结论)[:40], n))
     if abandoned:
         print("计划：%s 放弃" % "、".join(abandoned))
+    return 0
+
+
+def cmd_plan_add(args):
+    """P12：直接新增一条 待办 计划（缺 计划.json 时创建；写后回读、备份、失败回滚）。"""
+    raw_action = getattr(args, "动作", None)
+    if not isinstance(raw_action, str):
+        return refuse("拒绝：--动作 必填，去首尾空白后非空且不超过 %d 个 Unicode 码点"
+                      % PLAN_ACTION_MAX)
+    action = raw_action.strip()
+    if action == "" or len(action) > PLAN_ACTION_MAX:
+        return refuse("拒绝：--动作 去首尾空白后必须非空且不超过 %d 个 Unicode 码点" % PLAN_ACTION_MAX)
+    raw_req = getattr(args, "来源要求", None)
+    req_ref = ""
+    if raw_req is not None:
+        req_ref = raw_req.strip() if isinstance(raw_req, str) else ""
+        if PLAN_REQ_REF_RE.match(req_ref) is None:
+            return refuse("拒绝：--来源要求 要是 R# 形状（R + 正整数，如 R12），收到 %s"
+                          % one_line(str(raw_req)))
+    raw_goal = getattr(args, "来源目标", None)
+    goal_ref = ""
+    if raw_goal is not None:
+        goal_ref = raw_goal.strip() if isinstance(raw_goal, str) else ""
+        if GOAL_ID_RE.match(goal_ref) is None:
+            return refuse("拒绝：--来源目标 要是正式目标稳定内部 id（goal-…），收到 %s"
+                          % one_line(str(raw_goal)))
+        confirmed, error = confirmed_goal_ids()
+        if error is not None:
+            return refuse("拒绝：%s" % error)
+        if confirmed is None:
+            return refuse("拒绝：本项目没有 目标树.json，不能给 --来源目标；请去掉该参数或先建立正式目标")
+        if goal_ref not in confirmed:
+            return refuse("拒绝：--来源目标 %s 不是 目标树.json 中已确认（source=confirmed）且存在的稳定内部 id"
+                          % goal_ref)
+    plans = load_plans()
+    max_n = 0
+    for item in plans:
+        matched = PLAN_ID_RE.match(item["编号"])
+        if matched is not None:
+            max_n = max(max_n, int(matched.group(1)))
+    pid = "N%d" % (max_n + 1)
+    operator = event_by(args)
+    at = now()
+    item = {
+        "编号": pid,
+        "动作": action,
+        "状态": "待办",
+        "来源要求": req_ref,
+        "来源目标": goal_ref,
+        "承接环节": "",
+        "等": "",
+        "创建时间": at,
+        "更新时间": at,
+        "更新操作者": operator,
+        "历史": [{"时间": at, "动作": "建立", "操作者": operator}],
+    }
+    plans.append(item)
+
+    def verify_added():
+        saved = load_plans()
+        hit = find_plan(saved, pid)
+        if hit != item:
+            raise LedgerError("写后回读不一致：计划 %s 未按本次写入落盘，本次改动已回滚" % pid)
+
+    commit([(P_PLAN, plans)], want_backup(args), verify=verify_added)
+    print("记计划：%s　动作=%s　状态=待办　下一步：show --id %s 看详情"
+          % (pid, one_line(action)[:40], pid))
+    return 0
+
+
+def cmd_plan_remove(args):
+    """P12：把 待办/已排单 计划置 放弃（移出待办视图，历史保留）；终态/不存在拒绝且零写入。"""
+    raw_pid = getattr(args, "编号", None)
+    if not isinstance(raw_pid, str) or raw_pid.strip() == "":
+        return refuse("拒绝：--编号 必填，给 N# 编号（N + 正整数，如 N1）")
+    pid = raw_pid.strip()
+    if PLAN_ID_RE.match(pid) is None:
+        return refuse("拒绝：--编号 %s 不是 N# 形式（N + 正整数，如 N1）" % one_line(pid))
+    plans = load_plans()
+    target = find_plan(plans, pid)
+    if target is None:
+        return refuse("拒绝：计划 %s 不存在，不能移出待办视图；先核对 N#" % pid)
+    status = target["状态"]
+    if status not in ("待办", "已排单"):
+        return refuse("拒绝：计划 %s 状态为 %s，不能移出（只有 待办 / 已排单 → 放弃）" % (pid, status))
+    operator = event_by(args)
+    at = now()
+    abandon_plan_item(target, at, operator)
+    commit([(P_PLAN, plans)], want_backup(args), verify=lambda: verify_plan_saved(plans))
+    print("移出待办视图：%s → 放弃　动作=%s　历史保留在 计划.json"
+          % (pid, one_line(target["动作"])[:40]))
     return 0
 
 
@@ -5479,55 +5628,87 @@ def max_decompose_depth(tree):
     return raw, None
 
 
-def check_link_goal(goal_arg, require_active=True, check_specific=True):
-    """P255：校验要挂载的目标，返回 (goal, tree, error)；只读校验，不写盘。
+GOAL_ERROR_CODES = (
+    "goal_invalid", "goal_not_active", "goal_not_specific",
+    "goal_conflict", "goal_depth_exceeded", "goal_tree_invalid",
+)
+
+
+def goal_validation_error(code, message):
+    """P11：目标校验错误统一带稳定错误码前缀，与 lib/dispatch/goal.js 对齐。"""
+    return "%s：%s" % (code, message)
+
+
+def check_link_goal(goal_arg, require_active=True, check_specific=True, require_most_specific=False):
+    """P255/P9：校验要挂载的目标，返回 (goal, tree, error, warnings)；只读校验，不写盘。
 
     goal_arg 必填，必须是目标树里节点的稳定内部 id（goal-…），不收 G1/G5.4 这类显示编号或
-    legacyId。只收 source=confirmed 且 status=active 的目标；check_specific=True 时还要求
-    目标下没有进行中的子目标（最具体）。任何失败都不写盘。
+    legacyId。只收 source=confirmed 且 status=active 的目标。默认对「目标下已有进行中子目标」（非最具体）
+    只告警放行；check_specific=True 且 require_most_specific=True 时才硬拒（保留严格开关）。
+    任何失败都不写盘。
     """
     raw = str(goal_arg if goal_arg is not None else "").strip()
     if raw == "":
-        return None, None, ("目标稳定内部 id 必填；传目标树里的 goal-… 稳定内部 id，"
-                            "不再允许不挂目标")
+        return None, None, goal_validation_error(
+            "goal_invalid",
+            "目标稳定内部 id 必填；传目标树里的 goal-… 稳定内部 id，不再允许不挂目标"), []
     if GOAL_ID_RE.match(raw) is None:
-        return None, None, ("目标 %s 不是稳定内部 id（形如 goal-0123456789ab，由 goal-event 返回）；"
-                            "只收目标树.json 里的稳定内部 id，不收 G1/G5.4 这类显示编号或 legacyId。"
-                            "修法：用 goal-event 返回的 goalId 或读 目标树.json 的 goals[].id"
-                            % raw)
+        return None, None, goal_validation_error(
+            "goal_invalid",
+            "目标 %s 不是稳定内部 id（形如 goal-0123456789ab，由 goal-event 返回）；"
+            "只收目标树.json 里的稳定内部 id，不收 G1/G5.4 这类显示编号或 legacyId。"
+            "修法：用 goal-event 返回的 goalId 或读 目标树.json 的 goals[].id"
+            % raw), []
     tree, tree_error = load_goal_tree_strict()
     if tree_error is not None:
-        return None, None, tree_error
+        return None, None, goal_validation_error("goal_tree_invalid", tree_error), []
     goal = None
     for item in tree["goals"]:
         if item["id"].strip() == raw:
             goal = item
             break
     if goal is None:
-        return None, None, ("目标 %s 不存在于本项目 目标树.json；请核对 goal_event 返回的稳定内部 id"
-                            "（不是显示编号 G1/G5.4，也不是 legacyId）" % raw)
+        return None, None, goal_validation_error(
+            "goal_invalid",
+            "目标 %s 不存在于本项目 目标树.json；请核对 goal_event 返回的稳定内部 id"
+            "（不是显示编号 G1/G5.4，也不是 legacyId）" % raw), []
     source = str(goal.get("source") or "").strip()
     if source != "confirmed":
-        return None, None, ("目标 %s 不是正式确认目标（source=%s，需要 confirmed），不能挂环节；"
-                            "先在总控走目标确认/创建流程" % (raw, source or "空"))
+        return None, None, goal_validation_error(
+            "goal_invalid",
+            "目标 %s 不是正式确认目标（source=%s，需要 confirmed），不能挂环节；"
+            "候选不生效，先由用户明确确认（goal-event --动作 确认候选）或走正式目标创建流程。"
+            % (raw, source or "空")), []
     confirmed, confirmed_error = confirmed_goal_ids()
     if confirmed_error is not None:
-        return None, None, confirmed_error
+        return None, None, goal_validation_error("goal_tree_invalid", confirmed_error), []
     if raw not in goal_valid_formal_ids(tree):
-        return None, None, ("目标 %s 节点无效（孤立、成环、重复 id 或缺字段），不能挂环节；"
-                            "先修复 目标树.json" % raw)
+        return None, None, goal_validation_error(
+            "goal_invalid",
+            "目标 %s 节点无效（孤立、成环、重复 id 或缺字段），不能挂环节；"
+            "先修复 目标树.json。" % raw), []
     status = str(goal.get("status") or "").strip()
     if require_active and status != "active":
-        return None, None, ("目标 %s 当前状态 %s（%s），只能把新任务挂到 active 进行中目标；"
-                            "改挂进行中目标"
-                            % (raw, status or "空", GOAL_STATUS_TEXT.get(status, status or "未知")))
+        return None, None, goal_validation_error(
+            "goal_not_active",
+            "目标 %s 当前状态 %s（%s），只能把新任务挂到 active 进行中目标；"
+            "改挂进行中目标。"
+            % (raw, status or "空", GOAL_STATUS_TEXT.get(status, status or "未知"))), []
+    warnings = []
     if require_active and check_specific:
         active_children = goal_active_children(tree, raw)
         if active_children:
-            return None, None, ("目标 %s 下已有进行中的子目标（%s），不是最具体目标；"
-                                "新环节必须挂到其中某个进行中子目标（其下没有进行中子目标时才可挂父目标）"
-                                % (raw, "、".join(active_children)))
-    return goal, tree, None
+            if require_most_specific:
+                return None, None, goal_validation_error(
+                    "goal_not_specific",
+                    "目标 %s 下已有进行中的子目标（%s），不是最具体目标；"
+                    "新环节必须挂到其中某个进行中子目标（其下没有进行中子目标时才可挂父目标）。"
+                    % (raw, "、".join(active_children))), []
+            warnings.append("警告：目标 %s 下已有进行中的子目标（%s），不是最具体目标；"
+                            "默认仅告警放行（建议改挂最具体子目标；需要严格拒绝时显式 "
+                            "requireMostSpecific=true 或 --要求最具体）。"
+                            % (raw, "、".join(active_children)))
+    return goal, tree, None, warnings
 
 
 def check_new_child_args(args):
@@ -5546,10 +5727,14 @@ def check_new_child_args(args):
     if not given:
         return None, None
     if title == "" or acceptance == "" or basis == "":
-        return None, ("--新子目标 / --新子目标验收口径 / --新子目标依据 三项必须同时给且非空"
-                      "（拆解子目标须有标题、验收口径与依据）")
+        return None, goal_validation_error(
+            "goal_invalid",
+            "--新子目标 / --新子目标验收口径 / --新子目标依据 三项必须同时给且非空"
+            "（拆解子目标须有标题、验收口径与依据）")
     if raw_id != "" and GOAL_ID_RE.match(raw_id) is None:
-        return None, ("--新子目标id 不是稳定内部 id（形如 goal-0123456789ab，收到 %s）" % raw_id)
+        return None, goal_validation_error(
+            "goal_invalid",
+            "--新子目标id 不是稳定内部 id（形如 goal-0123456789ab，收到 %s）" % raw_id)
     return {"title": title, "acceptance": acceptance, "basis": basis, "id": raw_id}, None
 
 
@@ -5574,18 +5759,23 @@ def prepare_new_child_goal(tree, parent_id, decl, stage_id, creator, event_name,
                 and goal_origin_of(existing) == GOAL_ORIGIN_DECOMPOSED \
                 and stage_id in (existing.get("stageIds") or []):
             return existing, False, None
-        return None, False, ("拆解子目标 id %s 已存在且不属于父目标 %s / 未挂本环节 %s；换目标或核对目标树"
-                             % (child_id, parent_id, stage_id))
+        return None, False, goal_validation_error(
+            "goal_conflict",
+            "拆解子目标 id %s 已存在且不属于父目标 %s / 未挂本环节 %s；换目标或核对目标树"
+            % (child_id, parent_id, stage_id))
     limit, limit_error = max_decompose_depth(tree)
     if limit_error is not None:
-        return None, False, limit_error
+        return None, False, goal_validation_error("goal_tree_invalid", limit_error)
     parent_depth = goal_depth(tree, parent_id)
     if parent_depth is None:
-        return None, False, "父目标 %s 的层级链断链或成环，不能拆解" % parent_id
+        return None, False, goal_validation_error(
+            "goal_invalid", "父目标 %s 的层级链断链或成环，不能拆解。" % parent_id)
     if parent_depth + 1 > limit:
-        return None, False, ("拆解层数超限：从用户目标起最多拆解 %d 层（用户目标→子目标→孙目标），"
-                             "父目标 %s 已在该上限；可用 goal-event --动作 拆解配置 --层数 1–%d 调整"
-                             % (limit, parent_id, GOAL_DEPTH_MAX))
+        return None, False, goal_validation_error(
+            "goal_depth_exceeded",
+            "拆解层数超限：从用户目标起最多拆解 %d 层（用户目标→子目标→孙目标），"
+            "父目标 %s 已在该上限；可用 记账.py goal-event --动作 拆解配置 --层数 1–%d 调整。"
+            % (limit, parent_id, GOAL_DEPTH_MAX))
     child = {
         "id": child_id, "parentId": parent_id, "title": decl["title"],
         "source": "confirmed", "status": "active", "createdAt": at,
@@ -5610,9 +5800,11 @@ def stage_goal_links(tree, stage_id):
 
 
 def goal_conflict_message(stage_id, linked, goal_id):
-    return ("拒绝：环节 %s 已挂在目标 %s 下，不能用 --目标 %s 静默改挂或重复挂到第二个目标；"
-            "先用 记账.py link-stages --by <本项目总控会话> --目标 %s --环节 %s 把归属改定，"
-            "再挂到新目标" % (stage_id, "、".join(linked), goal_id, goal_id, stage_id))
+    return ("拒绝：%s" % goal_validation_error(
+        "goal_conflict",
+        "环节 %s 已挂在目标 %s 下，同一环节只能属于一个目标，不能挂到 %s；"
+        "先用 记账.py link-stages 调整原归属。"
+        % (stage_id, "、".join(linked), goal_id)))
 
 
 def append_goal_stage(goal, stage_id):
@@ -6130,8 +6322,9 @@ def cmd_link_stages(args):
     by, ledger, denied = require_controller(args)
     if denied is not None:
         return refuse("拒绝：%s" % denied)
-    goal, tree, goal_error = check_link_goal(getattr(args, "目标", None),
-                                             require_active=True, check_specific=True)
+    goal, tree, goal_error, _goal_warnings = check_link_goal(
+        getattr(args, "目标", None), require_active=True, check_specific=True,
+        require_most_specific=True)
     if goal_error is not None:
         return refuse("拒绝：%s" % goal_error)
     goal_id = goal["id"].strip()
@@ -6161,8 +6354,10 @@ def cmd_link_stages(args):
             if sid in ids:
                 conflicts.append("%s 已挂在目标 %s 下" % (sid, other_id))
     if conflicts:
-        return refuse("拒绝：同一环节只能属于一个目标；%s。先把原目标的 stageIds 精确改掉，再挂到 %s"
-                      % ("；".join(conflicts), goal_id))
+        return refuse("拒绝：%s" % goal_validation_error(
+            "goal_conflict",
+            "同一环节只能属于一个目标；%s。先把原目标的 stageIds 精确改掉，再挂到 %s"
+            % ("；".join(conflicts), goal_id)))
     current = goal.get("stageIds")
     if current is None:
         current = []
@@ -7604,6 +7799,11 @@ def init_project_locked(args, root, name, ledger, ledger_dir, reg_file):
         else:
             changes.append((path, data))
             lines.append("%s：已建（%s）" % (fname, path))
+    # P15：状态与文档的唯一实现 现状生成.py 最先落到新工程账本目录；
+    # 交接包生成.py 无条件委托它、简报生成.py 只消费它，顺序反了新工程初始化会失败。
+    upgrade_script_copy(os.path.join(BASE, "现状生成.py"),
+                        os.path.join(ledger_dir, "现状生成.py"), "现状生成.py",
+                        changes, lines)
     upgrade_script_copy(os.path.abspath(__file__),
                         os.path.join(ledger_dir, "记账.py"), "记账.py",
                         changes, lines)
@@ -7909,7 +8109,9 @@ def build_parser():
     s.add_argument("--窗口", dest="窗口", default=None,
                    help="员工窗口（会话 id）；不传就不写")
     s.add_argument("--目标", dest="目标", default=None,
-                   help="P255 旧入口必填、带 --requestId 时取预留记录：目标稳定内部 id（形如 goal-…，不是 G1/G5.4）；只挂到 source=confirmed、status=active 且最具体（其下没有进行中子目标）的目标，在同一次提交里把编号追加进该目标 stageIds；同一环节不得挂第二个目标")
+                   help="P255/P9 旧入口必填、带 --requestId 时取预留记录：目标稳定内部 id（形如 goal-…，不是 G1/G5.4）；只挂到 source=confirmed、status=active 的目标，同一次提交里把编号追加进该目标 stageIds；目标下有进行中子目标时默认仅告警放行，--要求最具体 才严格拒绝；同一环节不得挂第二个目标")
+    s.add_argument("--要求最具体", dest="要求最具体", action="store_true", default=False,
+                   help="P9 可选：目标下有进行中子目标时严格拒绝（默认只打「警告：」并放行）")
     s.add_argument("--新子目标", dest="新子目标", default=None,
                    help="P255 可选：总控拆解声明——新子目标标题；与 --新子目标验收口径 / --新子目标依据 三项同给；同一提交里建子目标（来源=总控拆解）并把新环节挂到它下面；父目标 --目标 须进行中，层数不超上限（默认 2，可配 1–3）")
     s.add_argument("--新子目标验收口径", dest="新子目标验收口径", default=None,
@@ -7919,7 +8121,7 @@ def build_parser():
     s.add_argument("--新子目标id", dest="新子目标id", default=None,
                    help="P255 可选：显式指定拆解子目标稳定内部 id（goal-…）；不给则按父目标与环节编号确定性生成")
     s.add_argument("--计划", dest="计划", default=None, metavar="N#",
-                   help="P225 历史兼容（P306 停新增）：登记本环节时承接一条已有 待办 计划（如 N1）→ 已排单、承接环节=本次 --id、等=回执、历史追加 排单；与账本同次原子提交。计划不存在/非待办/已排给别的环节/本环节已承接另一条 → 整单拒绝零改动；可与 --目标 同用")
+                   help="P225 历史兼容（P306 停新增）：登记本环节时承接一条已有 待办 计划（如 N1）→ 已排单、承接环节=本次 --id、等=回执、历史追加 排单；与账本同次原子提交。P9 起不阻断登记：计划不存在/非待办/已排给别的环节/本环节已承接另一条 → 仅打「警告：」并继续登记；可与 --目标 同用")
     s.add_argument("--requestId", dest="requestId", default=None,
                    help="P274 可选：已 reserve-stage 预留的稳定请求标识；按预留记录推进登记，不重复占号")
     s.add_argument("--itemKey", dest="itemKey", default=None,
@@ -7950,12 +8152,14 @@ def build_parser():
     s.add_argument("--window", default=None, help="员工窗口（会话 id）；不传就只建环节并推到已发")
     s.add_argument("--order", default=None,
                    help="发单文件相对工程根的路径（写进「发单」；不传就不写）。"
-                        "传了就查门禁：根因假设那一行 + 「## 判据」每条要有复跑入口"
-                        "（反引号命令 / 盘符或斜杠路径 / 标 〔主观〕），缺一条退出码 2")
+                        "传了就查门禁：发单必须存在可读、有「## 判据」小节且至少一条，"
+                        "否则退出码 2；条目缺复跑入口（反引号命令 / 盘符或斜杠路径 / 标 〔主观〕）只打「警告：」不阻断")
     s.add_argument("--no-brief", dest="no_brief", action="store_true",
                    help="不重生成 简报.md（默认重生成）")
     s.add_argument("--目标", dest="目标", default=None,
-                   help="P255 旧入口必填、带 --requestId 时取预留记录：目标稳定内部 id（形如 goal-…，不是 G1/G5.4）；只挂到 source=confirmed、status=active 且最具体（其下没有进行中子目标）的目标；同目标重放幂等，已挂别的目标时拒绝（同一环节只能属于一个目标）")
+                   help="P255/P9 旧入口必填、带 --requestId 时取预留记录：目标稳定内部 id（形如 goal-…，不是 G1/G5.4）；只挂到 source=confirmed、status=active 的目标；目标下有进行中子目标时默认仅告警放行，--要求最具体 才严格拒绝；同目标重放幂等，已挂别的目标时拒绝（同一环节只能属于一个目标）")
+    s.add_argument("--要求最具体", dest="要求最具体", action="store_true", default=False,
+                   help="P9 可选：目标下有进行中子目标时严格拒绝（默认只打「警告：」并放行）")
     s.add_argument("--新子目标", dest="新子目标", default=None,
                    help="P255 可选：总控拆解声明——新子目标标题；与 --新子目标验收口径 / --新子目标依据 三项同给；同一提交里建子目标并把新环节挂到它下面；父目标 --目标 须进行中，层数不超上限")
     s.add_argument("--新子目标验收口径", dest="新子目标验收口径", default=None,
@@ -7965,7 +8169,7 @@ def build_parser():
     s.add_argument("--新子目标id", dest="新子目标id", default=None,
                    help="P255 可选：显式指定拆解子目标稳定内部 id（goal-…）；不给则按父目标与环节编号确定性生成")
     s.add_argument("--计划", dest="计划", default=None, metavar="N#",
-                   help="P225 历史兼容（P306 停新增）：登记本环节时承接一条已有 待办 计划（如 N1）→ 已排单、承接环节=本次 --id、等=回执、历史追加 排单；与账本/开关/目标树同次原子提交。计划不存在/非待办/已排给别的环节/本环节已承接另一条 → 整单拒绝零改动；同 id、同窗口、同 N# 且计划已排给本环节＝幂等重放不重复历史；可与 --目标 同用")
+                   help="P225 历史兼容（P306 停新增）：登记本环节时承接一条已有 待办 计划（如 N1）→ 已排单、承接环节=本次 --id、等=回执、历史追加 排单；与账本/开关/目标树同次原子提交。P9 起不阻断登记：计划不存在/非待办/已排给别的环节/本环节已承接另一条 → 仅打「警告：」并继续登记；同 id、同窗口、同 N# 且计划已排给本环节＝幂等重放不重复历史；可与 --目标 同用")
     s.add_argument("--requestId", dest="requestId", default=None,
                    help="P274 可选：已 reserve-stage 预留的稳定请求标识；按预留记录取号登记，不重复占号")
     s.add_argument("--itemKey", dest="itemKey", default=None,
@@ -7989,8 +8193,10 @@ def build_parser():
     s.add_argument("--授权写路径", dest="授权写路径", action="append", default=None,
                    help="P284：结构化授权写路径（相对工程根，可重复或 JSON 数组）；只读探查必须为空")
     s.add_argument("--部分", dest="part", default="P0", help="部分 id（默认 P0，必须已存在）")
-    s.add_argument("--目标", dest="目标", required=True,
-                   help="目标稳定内部 id（进行中、最具体；有 --新子目标 时为父目标）")
+    s.add_argument("--目标", dest="目标", default=None,
+                   help="必填：目标稳定内部 id（进行中；有 --新子目标 时为父目标；非最具体默认仅告警）")
+    s.add_argument("--要求最具体", dest="要求最具体", action="store_true", default=False,
+                   help="P9 可选：目标下有进行中子目标时严格拒绝（默认只打「警告：」并放行）")
     s.add_argument("--新子目标", dest="新子目标", default=None, help="总控拆解：子目标标题")
     s.add_argument("--新子目标验收口径", dest="新子目标验收口径", default=None)
     s.add_argument("--新子目标依据", dest="新子目标依据", default=None)
@@ -8080,6 +8286,22 @@ def build_parser():
                    help="P225 历史兼容（P306 停新增）、可重复：记本次决策的同时把指定已有计划置 放弃（仅 待办/已排单 → 放弃；保留承接环节、等清空、历史追加 放弃）；计划不存在或已是 完成/放弃 → 整单拒绝、决策不写；可给多个不同 N#")
     s.add_argument("--预留编号", dest="预留编号", default=None, metavar="D#",
                    help="P294 可选：写入验收计划预留的 D 号（须为 D+正整数且未被占用）；缺省照旧取最小未用号并避开验收计划预留号")
+
+    s = sub.add_parser("plan-add", parents=[common],
+                       help="P12：新增一条 待办 计划（直接维护 计划.json；未来事项待办池）",
+                       epilog=PLAN_HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
+    s.add_argument("--动作", dest="动作", required=True,
+                   help="必填：去首尾空白后非空且 ≤80 个 Unicode 码点，存去空白文本")
+    s.add_argument("--来源要求", dest="来源要求", default=None, metavar="R#",
+                   help="可选：只校验 R# 形状（R + 正整数；要求.json 可缺失）")
+    s.add_argument("--来源目标", dest="来源目标", default=None, metavar="goal-…",
+                   help="可选：目标稳定内部 id（goal-…），须在 目标树.json 中存在且 source=confirmed")
+
+    s = sub.add_parser("plan-remove", parents=[common],
+                       help="P12：把 待办/已排单 计划置 放弃（移出待办视图，历史保留）",
+                       epilog=PLAN_HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
+    s.add_argument("--编号", dest="编号", required=True, metavar="N#",
+                   help="待移出的计划编号（N + 正整数，如 N1）；已 放弃/完成 或不存在则拒绝、零副作用")
 
     s = sub.add_parser("add-requirement", parents=[common],
                        help="记一条用户要求（自动分配 R 编号；新增必填 --适用类型 --短规则 --受众，不能默认全局）",
@@ -8887,6 +9109,8 @@ HANDLERS = {
     "clear-debt": cmd_clear_debt,
     "rewrite-debt": cmd_rewrite_debt,
     "add-decision": cmd_add_decision,
+    "plan-add": cmd_plan_add,
+    "plan-remove": cmd_plan_remove,
     "fill-decision-dates": cmd_fill_decision_dates,
     "reset-rounds": cmd_reset_rounds,
     "set-order": cmd_set_order,
@@ -8944,6 +9168,7 @@ def main(argv):
             # 旧调用仍用原正则，输出逐字不变。
             plan_aware = bool(getattr(args, "计划步骤", None) or getattr(args, "计划", None)
                               or getattr(args, "放弃计划", None)
+                              or args.cmd in ("plan-add", "plan-remove")
                               or (args.cmd == "set-state" and getattr(args, "to", None) == "pass"))
             id_pattern = (r"(?<![A-Za-z0-9])([PGDR]\d{1,4}|N[1-9][0-9]*)(?![0-9])"
                           if plan_aware else r"(?<![A-Za-z0-9])([PGDR]\d{1,4})(?![0-9])")

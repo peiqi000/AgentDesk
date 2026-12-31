@@ -575,7 +575,7 @@ data 标记已整体删除），设置页只保留原有多智能体工作台设
 
 - **视图与导航**：`lib/board/panorama/assets/template.html` 在左侧导航「回看与动态」同级新增「计划树」按钮（`data-nav="planTree"`）与只读视图 `#view-planTree`；原回看页计划面板（`.recap-plans`/`#recapPlan`/`#recapNextPlan`）移除，回看最近动态保留 `kind=plan` 计划事件。`script.js` 的 `VIEW_NAMES` 加入 `planTree`，`loadProject`/`setView` 调用本地 `renderPlanTree`。
 - **演示稿原样并入**：计划树内容区结构、布局算法、分支线、固定栏、阶梯错位、五类节点、目标树、只读抽屉与交互脚本按计划树界面演示稿并入；CSS 以 `#view-planTree` 作用域隔离，图例 `#planLegend` 与地图 `#legend` 不冲突；不携带演示壳、演示说明或演示数据，运行期不读取演示文件/本机绝对路径，不改后端或发布物。
-- **数据与只读**：只消费注入的 `DATA.planTree`（P259）与既有 `DATA.plans/planGroups`，切目标纯本地过滤，无网络请求、无 localStorage 写入、无写操作；`planTree` 缺/坏/空与空队列/坏计划各块独立降级。详细口径、数值锚点与测试见 [PANORAMA.md](PANORAMA.md) 的 P260 一节。
+- **数据与只读**：只消费注入的 `DATA.planTree`（P259）与既有 `DATA.plans/planGroups`，切目标纯本地过滤，无网络请求、无 localStorage 写入、无写操作；`planTree` 缺/坏/空与空队列/坏计划各块独立降级。详细口径、数值锚点与测试见 [PANORAMA.md](PANORAMA.md) 的 P260 一节；P12 起计划条目卡改为未来事项待办池，仅渲染 状态=待办，数据层仍全量保留（见本文件 P12 一节）。
 - **测试**：新增 `lib/board/tests/P260_计划树页面.test.mjs`（静态模板/样式/脚本锚点 + 影子 bundle/假 DOM/VM 运行）；`P227_全景只读计划与开合记忆.test.mjs` 同步适配计划条目卡位置；旧 view 测试与全量回归保持。
 
 ## P298：全景要求诊断同源、只改正文确认与回读失败（看板侧）
@@ -618,3 +618,9 @@ data 标记已整体删除），设置页只保留原有多智能体工作台设
 - **路由与只读边界**：`GET /api/p2-board?view=panorama&op=usage&format=json&project=<登记根或名>&sessionId=…` 返回 `{ok:true,readOnly:true,project,usage}`；鉴权沿用全景只读口径，参数白名单、未知参数 400、非登记项目 404、无身份且 cwd 不在登记工程 403、`POST op=usage` 405。全景页面与 `requirement-save` 写后回读不内联/不等待 usage。不写账本/设置/其它插件目录，只在插件自有 storages 子目录写扫描缓存，不发外网。
 - **前端**：`assets/template.html` 删 `#usageFootnote`，`assets/script.js` 删底部脚注渲染，`assets/style.css` 清 `.usage-footnote*`；用量视图显示统计卡、Token 构成、总控会话独立卡片、可搜索/排序的环节表（占比、无记录）、未挂环节卡片。`skippedSessions>0` 时显示临时状态条（N 个会话未读完 + 重试按钮，复用 `loadUsage({force:true})`），无跳过时不显示任何说明文字。环节行支持鼠标/Enter/Space 打开既有 `#inspector`（复用 task 详情并追加用量汇总、逐会话明细与「打开员工会话」）；总控与未挂分别有详情；每条会话明细可「打开对话」。跳转统一复用 `openSessionFromPanorama(sessionId)` → `dsh-board:open-session` 的 parent.postMessage；嵌入态由宿主切会话并收起整页，独立打开只 toast 明确说明。加载/失败重试/切项目刷新/搜索排序均保留；所有输出转义；fetch 仍为三条同源只读 GET/POST（凭据 GET、要求保存 POST、用量 GET）。
 - **测试与依据**：`P321_用量快速加载与安全扫描.test.mjs` 覆盖冷会话快速路径正确性（zstd 多帧/多代/坏行/去重/路由/seeded 切点）、冷会话不调 readSession 与 live 仍调、无文件/无 zstd 回退上限、坏 zstd/坏首行/超限只跳过、worker 失败与预算超时、单任务锁/in-flight/无残留句柄、插件自有缓存命中/失效/损坏/版本价表不匹配/不可写/删除清理/上限、请求形状鉴权白名单、前端部分跳过状态条与重试/无跳过无说明/无脚注/侧栏明细跳转、只读边界；`P320_用量费用内嵌与环节详情.test.mjs` 覆盖无 costMeter、原始事件与去重、总控闭合、20 组活跃价表/峰谷/历史价、单会话失败、缓存与只读边界、脚注删除、总控/侧栏/跳转/交互；`P318_全景用量与费用.test.mjs`、`P319_全景用量懒加载与性能.test.mjs` 按契约更新并保留路由、懒加载、缓存、前端与只读覆盖；`P270` 校验 `board/index.js` 最终哈希。真实宿主重启后的界面与数据由总控另行复验。
+
+## P12：计划树未来事项待办池（看板侧）
+
+- **待办池视图**：`panorama/assets/script.js` 的 `planEntriesHtml` 只渲染 `状态=待办` 的计划条目，`renderPlanEntries` 只计待办条数；`panorama/assets/template.html` 的卡片标题与 `aria-label` 改为「未来事项待办池」，空态文案为「暂无待办事项；开工或取消后移出，历史保留在回看」。已排单/完成/放弃条目不在待办视图显示。
+- **数据与历史保留**：`lib/board/index.js` 的 `normalizePlanItems` / `groupPlanItems`、bundle 顶层 `plans` / `planGroups`、`recap.plans` 与最近动态里的计划历史事件（建立/排单/完成/放弃）仍全量输出，供回看与历史查询；不改 `buildPlanTree` 数据契约、不在数据层过滤、不新增共享投影抽象、不在 dispatch 自动挂接。
+- **测试**：新增 `lib/board/tests/P12_计划待办池视图.test.mjs` 验证只显示待办、计数、标题/空态与全量历史保留；`P227`/`P260` 只按待办视图与文案新语义更新计划条目期望，权限、只读与历史断言不删弱。

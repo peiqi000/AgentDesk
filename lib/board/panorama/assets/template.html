@@ -419,8 +419,8 @@
                   </div>
                 </section>
 
-                <section class="card extra-card" aria-label="计划条目">
-                  <div class="extra-head"><b>计划条目</b><span class="ecnt" id="planItemCount">0</span></div>
+                <section class="card extra-card" aria-label="未来事项待办池">
+                  <div class="extra-head"><b>未来事项待办池</b><span class="ecnt" id="planItemCount">0</span></div>
                   <div id="planItems"></div>
                 </section>
               </div>
@@ -512,9 +512,9 @@
     <div class="rd-body">
       <div class="rd-validate-hint" id="reqFormHint" role="status" hidden></div>
       <label class="rd-field" for="reqShortRule">
-        <span class="rd-label"><span>短规则 <em>必填</em><span class="rd-purpose">每轮注入用</span></span><small id="reqShortRuleCount">0/40 字</small></span>
-        <input id="reqShortRule" name="reqShortRule" type="text" autocomplete="off" placeholder="用 1–40 字写清每轮注入的精简规则，尽量短，例如：先核原文再报结果。">
-        <span class="rd-help">最多 40 字，尽量短；按 Unicode 码点计（中文、标点、emoji 都算 1 字）；只用于每轮注入，不改写下方原文；不限短规则总字数与条数。</span>
+ <span class="rd-label"><span>短规则 <em>必填</em><span class="rd-purpose">每轮注入用</span></span><small id="reqShortRuleCount">0/__REQ_SHORT_RULE_LIMIT__ 字</small></span>
+ <input id="reqShortRule" name="reqShortRule" type="text" autocomplete="off" placeholder="用 1–__REQ_SHORT_RULE_LIMIT__ 字写清每轮注入的精简规则，尽量短，例如：先核原文再报结果。">
+ <span class="rd-help">最多 __REQ_SHORT_RULE_LIMIT__ 字，尽量短；按 Unicode 码点计（中文、标点、emoji 都算 1 字）；只用于每轮注入，不改写下方原文；不限短规则总字数与条数。</span>
         <span class="rd-error" id="reqShortRuleErr" hidden></span>
       </label>
       <label class="rd-field" for="reqText">

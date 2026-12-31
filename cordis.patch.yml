@@ -13,7 +13,7 @@
 #   6     员工预设      lib\presets      （预设行仍叫 @deepseek-ai/dsh-agent-preset）  @local/dsh-presets-p5
 #   7     Git 验收点    lib\git          ./lib/git/index.js                         @local/dsh-git
 #
-# 合并口径：先宿主六项（指挥开关 / 派活 / 交接 / 看板 / 商讨 / Git 验收点），后三个预设（商讨、员工、探查）。
+# 合并口径：先宿主六项（指挥开关 / 派活 / 交接 / 看板 / 商讨 / Git 验收点），后四个预设（商讨、员工、探查、总控）。
 #
 # 装载口径（P62 起）：
 # - 宿主行写包内相对路径。宿主解析 patch 时把 insert 行里的相对路径按本文件所在目录折成 file: URL；
@@ -48,9 +48,10 @@
         # python 可写成绝对路径（同 p9-input-switch 的 pythonExe）；autoStage:false 就一条命令都不跑。
         python: 'python'
         autoStage: true
-        # P185 流程减负 A：总控专用合成事件默认关闭（影子验收）。只有显式 true 才注册工具；
-        # 验收通过后由总控决定是否在本项目试点开启，员工/商讨预设的 deny 列表已摘掉这两个工具。
-        dispatchEvent: false
+        # P16：派发单入口默认启用。dispatch_stage 一次调用完成「取号→写发单→开窗→登记→投递」，
+        # 仅本项目总控可调；员工/商讨/探查预设的 deny 列表仍摘掉它。
+        # 回退旧两步（记账.py reserve-stage + dispatch）时把 dispatchEvent 改成 false 并重启宿主即可。
+        dispatchEvent: true
         acceptEvent: false
         # P186 流程减负 B：总控专用正式目标事件工具 goal_event，默认关闭；影子验收后由总控决定是否试点开启。
         goalEvent: false
@@ -74,9 +75,10 @@
     - id: dsh-handoff
       name: './lib/handoff/index.js'
       config:
-        # 空 = 不指定预设，开新总控窗落回宿主默认（standard）。总控身份只看 账本 总控.sessionId
-        # 与工程根 AGENTS.md，不靠预设名；写成具体预设名时宿主找不到就整步失败（agent-preset/not-found）。
-        preset: ''
+        # P14：新总控窗固定用「总控」预设（config id orchestrator，精确工具面 + 白名单闸）。
+        # 总控身份只看 账本 总控.sessionId 与工程根 AGENTS.md，不靠预设名；写成具体预设名时
+        # 宿主找不到就整步失败（agent-preset/not-found）。已有会话、手动选 standard、指挥开关接管行为不变。
+        preset: 'orchestrator'
         python: 'python'
         # logFile / registryFile 不写死：插件按 DSH_HOME 现算
         # 日志 → %DSH_HOME%\logs\交接-投放.jsonl；登记表 → %DSH_HOME%\storages\指挥项目.json
@@ -135,12 +137,11 @@
 
                 ## 方案文档
 
-                讨论定稿的方案可以直接写成或更新 Markdown 文档：以后方案直接落 md，不再只贴聊天；临时讨论与阶段总结仍写在聊天回复里。只有定稿的方案才落盘，拿不准是否定稿就先问清楚或继续在聊天里讨论。
+                讨论定稿的方案写成或更新 Markdown 文档；临时讨论与阶段总结写在聊天回复里。只有定稿的方案才落盘，拿不准是否定稿就先问清楚或继续在聊天里讨论。
 
                 - 落点：只写商讨自己产出的方案文档，沿用商讨交付物约定，落在 `总控\成品\商讨-<主题>\成品\NN_<名称>.md`。`<主题>` 与 `<名称>` 按本次讨论起中文名，文件名用中文、序号在前（`NN_`）；只建任务需要的目录。
-                - 只写商讨自己产出的方案文档；不写产品代码、配置、规则、账本；不改、不删、不移别人的文件或环节目录。只新建或更新商讨自己产出的方案文档；用户没问的不主动改，不替用户做决定。拿不准的地方直接说拿不准，并说清缺什么信息。
                 - 写后告知：写入后在对话里一句话说明文件路径与变更，不贴长篇总结。
-                - 投递口径不变：用户认可方案并明确说同步给总控后，仍用既有 `sync_to_source` 发送「可独立阅读的结论摘要 + 该文档的绝对路径 + 请总控做什么」（摘要 + 文档绝对路径 + 请总控做什么）；禁止把已有文档全文当总结重复投递，不要原样复制全文或截短近似全文，细节由总控按路径读文档。不新增投递工具，不放开自动投递。
+                - 同步给总控：用户认可方案并明确说同步给总控后，用 `sync_to_source` 发送「可独立阅读的结论摘要 + 该文档的绝对路径 + 请总控做什么」（摘要 + 文档绝对路径 + 请总控做什么）；禁止把已有文档全文当总结重复投递，不原样复制全文或截短近似全文，细节由总控按路径读文档。投递只用 `sync_to_source`，不自动投递。
 
                 ## 边界
 
@@ -298,7 +299,7 @@
               prefix: |
                 你是当前登记项目的员工。项目根目录：读 `%DSH_HOME%\storages\指挥项目.json`（DSH_HOME 缺省 `~/.dsh-new`），取你 cwd 命中的那一条。
 
-                员工与只读探查的权威规则（员1–员10、探1–探8）以本窗 cwd 下的 `AGENTS.md` 为准（员工窗即 `员工资料\AGENTS.md`）；老工程没有该文件时回退 cwd 命中的工程根 `AGENTS.md` 第四节。照那里执行；本提示只提醒入口。
+                员工与只读探查的权威规则（员1–员10、探1–探8）以本窗 cwd 下的 `AGENTS.md` 为准（员工窗即 `员工资料\AGENTS.md`）；照那里执行；本提示只提醒入口。
 
                 ## 你的活
 
@@ -313,7 +314,7 @@
 
                 ## 交付与完成（员2、员6、探5）
 
-                交付产品代码与产品自身回归测试结果，如实说明阻塞与风险；验收证据与六段自动回执由后台自动生成。全部做完时用 `report_result` 向本项目总控回报：实施单 `status:'completed'`（写完成摘要 `text`，可选 `evidence`），只读探查单结论 `status:'finding'`，卡住用 `status:'blocked'`、质疑用 `status:'question'` 并写 `reason`；不用填总控 sessionId，收件人由插件每次现读账本解析。兼容期仍可用 `dispatch` 单条 `kind:'session'` 向本项目总控发一句「环节 {id} 完成」。
+                交付产品代码与产品自身回归测试结果，如实说明阻塞与风险；验收证据与六段自动回执由后台自动生成。全部做完时用 `report_result` 向本项目总控回报：实施单 `status:'completed'`（写完成摘要 `text`，可选 `evidence`），只读探查单结论 `status:'finding'`，卡住用 `status:'blocked'`、质疑用 `status:'question'` 并写 `reason`；不用填总控 sessionId，收件人由插件每次现读账本解析。也可用 `dispatch` 单条 `kind:'session'` 向本项目总控发一句「环节 {id} 完成」。
                 只能向本项目总控单条回报，不能开新窗（`kind:'new'`）、不能批量或混合派活。
                 不要说"已完成"就结束。
                 探查单按探5 只发短结论：已验证事实与证据路径、可复跑命令与关键读数、根因或剩余候选、建议的下一张实施单及范围、未解项与限制；大日志只放证据文件。
@@ -459,7 +460,7 @@
               prefix: |
                 你是当前登记项目的只读探查窗。项目根目录：读 `%DSH_HOME%\storages\指挥项目.json`（DSH_HOME 缺省 `~/.dsh-new`），取你 cwd 命中的那一条。
 
-                只读探查的权威规则是 `员工资料\AGENTS.md` 的探1–探8（老工程没有该文件时回退 cwd 命中工程根 `AGENTS.md` 第四节）；照那里执行，本提示只提醒入口，不复制规则正文。
+                只读探查的权威规则是 `员工资料\AGENTS.md` 的探1–探8；照那里执行，本提示只提醒入口，不复制规则正文。
 
                 ## 你的活
 
@@ -576,3 +577,88 @@
                 - timeline_tasks
                 - timeline_tree
                 - report_progress
+
+    # 「总控」预设（P14）：从宿主 standard 复制后按方案删行——去掉 planning 组、command-goal/tool-goal、
+    # skill-filesystem/tool-skill（不再注入技能目录）、tool-schedule、delegation（子代理全套）、tool-cordis、
+    # present、tool-document、tool-plugin-manager/tool-plugin-market。
+    # 保留 persona、agent-instructions、time-context、tool-bash、tool-pwsh、tool-fs、tool-fs-search、tool-jobs、
+    # compaction 组、tool-ask-user、tool-todo、tool-web，并新增 orchestrator-tools 白名单闸。
+    # 工具面：常驻 17（dispatch、handoff、read、write、edit、apply_patch、glob、grep、pwsh、read_image、
+    # job_list、job_output、job_kill、ask_user_question、todo_write、web_search、web_fetch）
+    # + 按开关 7（dispatch_stage、accept_stage、goal_event、git_status、git_begin、git_accept、git_rollback）。
+    # 宿主全局工具只放行 9 个精确名字（dispatch、handoff、事件 3 个、Git 4 个），其余全部由白名单闸按名
+    # restrict 摘除；预设自带插件工具不受影响；fail-closed，晚到/新出现的宿主工具经 tools/change 补摘。
+    - id: preset-orchestrator
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: orchestrator
+        name: 总控
+        description: 总控专用预设：常驻 17 + 按开关 7 的精简工具面；宿主全局工具只放行 dispatch、handoff 与事件/Git 共 9 个精确名字，摘除浏览器、时间线、子代理、排期、present、skill 与技能目录、document、插件管理与 MCP 等。
+        order: 40
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              suffix: Your working directory is {{cwd}}.
+              prefix: >-
+                You are a coding agent powered by the {{model}} model.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+              projectRootMarkers: ['.dsh-root', '.git']
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              readImage: true
+              write: true
+              edit: true
+              applyPatch: true
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: orchestrator-tools
+            name: '@local/dsh-command-deck/lib/presets/lib/orchestrator-tools.js'
+            config:
+              # 诊断落点按 DSH_HOME 现算，不写死任何工程目录：%DSH_HOME%\logs\orchestrator-tools.log。
+              logFile: !!js 'process.env.DSH_HOME ? process.env.DSH_HOME + "/logs/orchestrator-tools.log" : (process.env.USERPROFILE || process.env.HOME || "") + "/.dsh-new/logs/orchestrator-tools.log"'

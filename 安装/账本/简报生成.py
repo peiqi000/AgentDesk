@@ -1,41 +1,33 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""简报 v1：读 账本.json / 挂账.json（待处理）/ 决策.json / 目标树.json，出一页 ≤40 行的 简报.md。
+"""简报 v2：只消费 现状生成.py 的统一现状 state，出一页 ≤40 行的 简报.md。
 
-只读四份 JSON，只写 简报.md。字段照工程根下的 总控\契约\账本-v1.md。
+状态口径的唯一实现在同目录 现状生成.py（read_state_inputs/build_state，与 交接包.md、接班卡.md、
+现状.json 同一份 state）；本脚本不直接读四份账本 JSON，不重算批次、目标、待处理文本，
+只保留 ≤40 行排版与必要的显示字段裁剪。只写 简报.md。
 参数只有 --no-stamp：正文第二行不写生成时间，同输入同输出（P107，交接前后比对
 简报是否最新时用得着）；缺省仍写时间。
 首页只说人话：批次写「第 N 批」，接手轮次写「总控：第 N 任」，欠着的事写「待处理」。
+同目录缺 现状生成.py 时打一行清晰的升级错误，退出码 1，不写 简报.md。
 """
 
-import json
+import importlib.util
 import os
-import re
 import sys
 import uuid
 from datetime import datetime
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(BASE)
-P_LEDGER = os.path.join(BASE, "账本.json")
-P_DEBT = os.path.join(BASE, "挂账.json")
-P_DECISION = os.path.join(BASE, "决策.json")
-P_GOAL = os.path.join(BASE, "目标树.json")
 P_BRIEF = os.path.join(BASE, "简报.md")
+STATE_SCRIPT = os.path.join(BASE, "现状生成.py")
 
 MAX_LINES = 40
-RUNNING = ("已发", "进行中")
+MANDATORY_INPUTS = ("账本.json", "挂账.json", "决策.json")
 
 
 def now():
     return datetime.now().astimezone().isoformat(timespec="seconds")
-
-
-def read_json(path, default):
-    if not os.path.exists(path):
-        return default
-    with open(path, "r", encoding="utf-8-sig") as f:
-        return json.load(f)
 
 
 def write_text(path, text):
@@ -71,87 +63,46 @@ def short(s, n=60):
     return s if len(s) <= n else s[:n] + "…"
 
 
-def batch_text(batch):
-    """内部批次号换成人话：B1 → 第 1 批；纯数字 2 或已写成「第3批」的也照「第 N 批」。没批次就空串。"""
-    raw = "" if batch is None else str(batch).strip()
-    if raw == "":
-        return ""
-    hit = re.match(r"^[Bb]\s*(\d+)$", raw)
-    if hit is not None:
-        number = hit.group(1)
-    else:
-        number = re.sub(r"^第\s*", "", raw)
-        number = re.sub(r"\s*批$", "", number).strip()
-    return "" if number == "" else "第 %s 批" % number
+def load_state(ledger_dir):
+    """导入同目录 现状生成.py，用它的 read_state_inputs/build_state 取统一 state。"""
+    if not os.path.isfile(STATE_SCRIPT):
+        raise RuntimeError(
+            "缺少 现状生成.py（%s）。简报生成.py 已改为只消费统一现状，不再内置重算；"
+            "请先升级：把安装包 安装\\账本\\现状生成.py 复制到本目录，"
+            "或运行 python 成品\\升级.py --only <项目名> --yes（升级会先放 现状生成.py 再放 简报生成.py）。"
+            % STATE_SCRIPT)
+    try:
+        spec = importlib.util.spec_from_file_location("_agentdesk_xianzhuang_shengcheng", STATE_SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    except Exception as error:
+        raise RuntimeError("加载 现状生成.py 失败（%s：%s）：%s"
+                           % (type(error).__name__, error, STATE_SCRIPT))
+    inputs = module.read_state_inputs(ledger_dir)
+    for name in MANDATORY_INPUTS:
+        entry = inputs["files"].get(name) or {}
+        if entry.get("read") not in ("ok", "missing"):
+            raise RuntimeError(inputs["errors"].get(name)
+                               or ("%s 读不了：%s" % (name, os.path.join(ledger_dir, name))))
+    return module.build_state(inputs, {"root": ROOT})
 
 
-def project_name(ledger):
-    """工程名：账本.工程 优先，缺失时取工程根目录名；不写死任何工程名。"""
-    name = ledger.get("工程")
-    if isinstance(name, str) and name.strip():
-        return name.strip()
-    return os.path.basename(ROOT.rstrip("\\/")) or "工程"
-
-
-def confirmed_ordered_goals(tree):
-    """已确认目标的 G 编号顺序；树缺失、坏结构或不可达节点不列。"""
-    if not isinstance(tree, dict) or not isinstance(tree.get("goals"), list):
-        return []
-    goals = []
-    seen = set()
-    for index, goal in enumerate(tree["goals"]):
-        if not isinstance(goal, dict):
-            continue
-        gid = "" if goal.get("id") is None else str(goal.get("id")).strip()
-        if gid == "" or gid in seen:
-            continue
-        if str(goal.get("source") or "").strip() != "confirmed":
-            continue
-        if str(goal.get("status") or "").strip() not in ("active", "achieved", "abandoned", "adjusted"):
-            continue
-        title = str(goal.get("title") or "").strip()
-        if title == "":
-            continue
-        seen.add(gid)
-        parent = str(goal.get("parentId") or "").strip() or None
-        goals.append({"id": gid, "parent": parent, "title": title,
-                      "status": str(goal.get("status") or "").strip(),
-                      "raw": goal, "index": index})
-    roots = [g for g in goals if g["parent"] is None]
-    children = {}
-    for g in goals:
-        children.setdefault(g["parent"], []).append(g)
-    for kids in children.values():
-        kids.sort(key=lambda g: (str(g["raw"].get("createdAt") or ""), g["index"]))
-    ordered = []
-
-    def walk(goal, prefix):
-        goal["number"] = prefix
-        ordered.append(goal)
-        for pos, kid in enumerate(children.get(goal["id"], []), 1):
-            walk(kid, "%s.%d" % (prefix, pos))
-
-    for pos, root in enumerate(roots, 1):
-        walk(root, "G%d" % pos)
-    return ordered
-
-
-def goal_and_debt_text(goal_tree, open_debt):
-    """返回 (进行中目标状态, 未清待处理归属状态)，只陈述事实、不推下一步。"""
-    ordered = confirmed_ordered_goals(goal_tree)
-    active = [g for g in ordered if g["status"] == "active"]
+def goal_and_debt_text(ordered, open_debt):
+    """返回 (进行中目标状态, 未清待处理归属状态)，只排版 state 字段、不推下一步。"""
+    active = [goal for goal in ordered if goal.get("status") == "active"]
     if not active:
         goal_txt = "无"
     else:
         parts = []
         for goal in active:
-            acceptance = str(goal["raw"].get("验收口径") or "").strip() or "未写"
+            acceptance = str(goal.get("acceptance") or "").strip() or "未写"
             parts.append("%s %s（验收口径：%s）" % (
-                goal["number"], short(goal["title"], 60), short(acceptance, 80)))
+                goal.get("number"), short(goal.get("title"), 60), short(acceptance, 80)))
         goal_txt = "；".join(parts)
     if not open_debt:
         return goal_txt, "0 笔"
-    labels = {g["id"]: "%s %s" % (g["number"], short(g["title"], 40)) for g in ordered}
+    labels = {goal.get("id"): "%s %s" % (goal.get("number"), short(goal.get("title"), 40))
+              for goal in ordered}
     order = []
     groups = {}
     for item in open_debt:
@@ -177,55 +128,50 @@ def main(argv):
         if flag != "--no-stamp":
             print("[失败] 不认识的参数：%s（只支持 --no-stamp）" % flag)
             return 2
-    ledger = read_json(P_LEDGER, {})
-    debt = read_json(P_DEBT, [])
-    decision = read_json(P_DECISION, [])
-    stages = ledger.get("环节") or []
-    zk = ledger.get("总控") or {}
-
-    batch = ledger.get("批次") or "B1"
-    rounds = zk.get("接手轮次") or 1
-
-    running = [s for s in stages if s.get("状态") in RUNNING]
-    waiting = [s for s in stages if s.get("状态") == "待验收"]
-    cond = [s for s in stages if s.get("状态") == "conditional"]
-    open_debt = [d for d in debt if d.get("状态") == "未清"]
-
-    def label(s):
-        return "%s %s（%s）" % (s.get("id"), s.get("名称"), s.get("状态"))
-
-    running_txt = "、".join(label(s) for s in running) if running else "无"
-    waiting_txt = "、".join("%s %s" % (s.get("id"), s.get("名称"))
-                           for s in waiting) if waiting else "无"
-    # 待处理只算未清的；总条数（含已清）另写一笔，免得「待处理 127」读成「127 件还没办完」。
     try:
-        goal_tree = read_json(P_GOAL, None)
-    except Exception:
-        goal_tree = None
-    goal_txt, debt_owner_txt = goal_and_debt_text(goal_tree, open_debt)
-    debt_txt = "%s（总共记过 %d 笔）" % (debt_owner_txt, len(debt))
+        state = load_state(BASE)
+    except Exception as error:
+        sys.stderr.write("错误：%s\n" % error)
+        return 1
+
+    stages = state["stages"]["items"]
+    stage_view = state["stages"]
+    meta = state["meta"]
+
+    def running_label(stage):
+        return "%s %s（%s）" % (stage.get("id"), stage.get("名称"), stage.get("状态"))
+
+    def waiting_label(stage):
+        return "%s %s" % (stage.get("id"), stage.get("名称"))
+
+    running_txt = "、".join(running_label(stages[index]) for index in stage_view["runningIndexes"]) or "无"
+    waiting_txt = "、".join(waiting_label(stages[index]) for index in stage_view["waitingIndexes"]) or "无"
+
+    debt_view = state["debts"]
+    open_debt = [item for item in debt_view["items"] if item.get("isOpen") is True]
+    goal_txt, debt_owner_txt = goal_and_debt_text(state["goals"]["ordered"], open_debt)
+    debt_txt = "%s（总共记过 %d 笔）" % (debt_owner_txt, debt_view["counts"]["total"])
 
     # 上一动作：最近一次 最近动作
     last = None
-    for s in stages:
-        t = s.get("最近动作")
-        if not t:
+    for stage in stages:
+        moment = stage.get("最近动作")
+        if not moment:
             continue
-        if last is None or str(t) > str(last.get("最近动作")):
-            last = s
+        if last is None or str(moment) > str(last.get("最近动作")):
+            last = stage
     if last is not None:
         last_txt = "%s %s · %s · %s" % (last.get("id"), last.get("名称"),
                                        last.get("状态"), last.get("最近动作"))
-
     else:
         last_txt = "无（账本里还没有环节）"
 
     head = [
-        "# 简报 · %s" % project_name(ledger),
+        "# 简报 · %s" % meta["project"]["name"],
         stamp_line(no_stamp),
         "",
-        "- 批次：%s" % (batch_text(batch) or batch),
-        "- 总控：第 %s 任" % rounds,
+        "- 批次：%s" % (meta.get("batchText") or "第 1 批"),
+        "- 总控：第 %s 任" % (meta.get("round") or 1),
         "- 在跑：%s" % running_txt,
         "- 待验收：%s" % waiting_txt,
         "- 未清待处理：%s" % debt_txt,
@@ -235,29 +181,30 @@ def main(argv):
     ]
 
     detail = []
-    detail.append("## 环节（%d）" % len(stages))
+    detail.append("## 环节（%d）" % stage_view["counts"]["total"])
     detail.append("id | 名称 | 状态 | 退回 | 员工窗口 | 最近动作")
-    for s in stages:
+    for stage in stages:
         detail.append("%s | %s | %s | %s | %s | %s"
-                      % (s.get("id"), s.get("名称"), s.get("状态"),
-                         s.get("退回次数"), s.get("员工窗口") or "-",
-                         s.get("最近动作")))
-    if debt:
+                      % (stage.get("id"), stage.get("名称"), stage.get("状态"),
+                         stage.get("退回次数"), stage.get("员工窗口") or "-",
+                         stage.get("最近动作")))
+    if debt_view["counts"]["total"]:
         detail.append("")
-        detail.append("## 待处理（未清 %d / 共 %d）" % (len(open_debt), len(debt)))
+        detail.append("## 待处理（未清 %d / 共 %d）" % (debt_view["counts"]["open"], debt_view["counts"]["total"]))
         detail.append("编号 | 内容 | 清偿批次 | 状态")
-        for d in debt:
+        for item in debt_view["items"]:
             detail.append("%s | %s | %s | %s"
-                          % (d.get("编号"), short(d.get("内容") or d.get("标题"), 40),
-                             d.get("清偿批次"), d.get("状态")))
-    if decision:
+                          % (item.get("编号"), short(item.get("内容") or item.get("标题"), 40),
+                             item.get("清偿批次"), item.get("状态")))
+    decisions = state["decisions"]
+    if decisions["count"]:
         detail.append("")
-        detail.append("## 决策（%d）" % len(decision))
+        detail.append("## 决策（%d）" % decisions["count"])
         detail.append("id | 结论 | 影响面 | 批次")
-        for d in decision:
+        for item in decisions["items"]:
             detail.append("%s | %s | %s | %s"
-                          % (d.get("id"), short(d.get("结论"), 40),
-                             short(d.get("影响面"), 20), d.get("批次")))
+                          % (item.get("id"), short(item.get("结论"), 40),
+                             short(item.get("影响面"), 20), item.get("批次")))
 
     room = MAX_LINES - len(head) - 1  # 留一行给“省略”
     kept = []

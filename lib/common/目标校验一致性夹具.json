@@ -1,0 +1,327 @@
+{
+  "version": 1,
+  "说明": "P11：JS（lib/dispatch/goal.js validateGoalForDispatch）与 账本/记账.py 目标校验共用的一致性夹具。每个用例的输入在两处执行，必须给出相同的接受/拒绝、错误码、目标字段与告警。",
+  "errorCodes": [
+    "goal_invalid",
+    "goal_not_active",
+    "goal_not_specific",
+    "goal_conflict",
+    "goal_depth_exceeded",
+    "goal_tree_invalid"
+  ],
+  "trees": {
+    "base": {
+      "version": 1,
+      "root": { "title": "P11一致性根", "subtitle": "", "ultimate": null },
+      "goals": [
+        {
+          "id": "goal-aaaaaaaaaaaa",
+          "parentId": null,
+          "title": "进行中根目标甲",
+          "source": "confirmed",
+          "status": "active",
+          "createdAt": "2026-12-21T10:00:00+08:00",
+          "stageIds": []
+        },
+        {
+          "id": "goal-bbbbbbbbbbbb",
+          "parentId": null,
+          "title": "进行中根目标乙",
+          "source": "confirmed",
+          "status": "active",
+          "createdAt": "2026-12-21T10:00:00+08:00",
+          "stageIds": []
+        },
+        {
+          "id": "goal-cccccccccccc",
+          "parentId": null,
+          "title": "已达成目标",
+          "source": "confirmed",
+          "status": "achieved",
+          "createdAt": "2026-12-21T10:00:00+08:00",
+          "stageIds": []
+        },
+        {
+          "id": "goal-dddddddddddd",
+          "parentId": null,
+          "title": "候选目标",
+          "source": "candidate",
+          "status": "active",
+          "createdAt": "2026-12-21T10:00:00+08:00",
+          "stageIds": []
+        },
+        {
+          "id": "goal-eeeeeeeeeeee",
+          "parentId": null,
+          "title": "有进行中子目标的父目标",
+          "source": "confirmed",
+          "status": "active",
+          "createdAt": "2026-12-21T10:00:00+08:00",
+          "stageIds": []
+        },
+        {
+          "id": "goal-ffffffffffff",
+          "parentId": "goal-eeeeeeeeeeee",
+          "title": "进行中子目标",
+          "source": "confirmed",
+          "status": "active",
+          "createdAt": "2026-12-21T10:00:00+08:00",
+          "来源": "总控拆解",
+          "依据": "既有拆解",
+          "stageIds": []
+        },
+        {
+          "id": "goal-111111111111",
+          "parentId": null,
+          "title": "拆解层数根目标",
+          "source": "confirmed",
+          "status": "active",
+          "createdAt": "2026-12-21T10:00:00+08:00",
+          "stageIds": []
+        },
+        {
+          "id": "goal-222222222222",
+          "parentId": "goal-111111111111",
+          "title": "子目标",
+          "source": "confirmed",
+          "status": "active",
+          "createdAt": "2026-12-21T10:00:00+08:00",
+          "来源": "总控拆解",
+          "依据": "第一层拆解",
+          "stageIds": []
+        },
+        {
+          "id": "goal-333333333333",
+          "parentId": "goal-222222222222",
+          "title": "孙目标",
+          "source": "confirmed",
+          "status": "active",
+          "createdAt": "2026-12-21T10:00:00+08:00",
+          "来源": "总控拆解",
+          "依据": "第二层拆解",
+          "stageIds": []
+        }
+      ]
+    },
+    "stageOther": {
+      "version": 1,
+      "root": { "title": "P11一致性根", "subtitle": "", "ultimate": null },
+      "goals": [
+        {
+          "id": "goal-aaaaaaaaaaaa",
+          "parentId": null,
+          "title": "进行中根目标甲",
+          "source": "confirmed",
+          "status": "active",
+          "createdAt": "2026-12-21T10:00:00+08:00",
+          "stageIds": []
+        },
+        {
+          "id": "goal-444444444444",
+          "parentId": null,
+          "title": "已挂 P1 的目标",
+          "source": "confirmed",
+          "status": "active",
+          "createdAt": "2026-12-21T10:00:00+08:00",
+          "stageIds": ["P1"]
+        }
+      ]
+    },
+    "stageDup": {
+      "version": 1,
+      "root": { "title": "P11一致性根", "subtitle": "", "ultimate": null },
+      "goals": [
+        {
+          "id": "goal-aaaaaaaaaaaa",
+          "parentId": null,
+          "title": "进行中根目标甲",
+          "source": "confirmed",
+          "status": "active",
+          "createdAt": "2026-12-21T10:00:00+08:00",
+          "stageIds": []
+        },
+        {
+          "id": "goal-444444444444",
+          "parentId": null,
+          "title": "重复挂 P1 的目标一",
+          "source": "confirmed",
+          "status": "active",
+          "createdAt": "2026-12-21T10:00:00+08:00",
+          "stageIds": ["P1"]
+        },
+        {
+          "id": "goal-555555555555",
+          "parentId": null,
+          "title": "重复挂 P1 的目标二",
+          "source": "confirmed",
+          "status": "active",
+          "createdAt": "2026-12-21T10:00:00+08:00",
+          "stageIds": ["P1"]
+        }
+      ]
+    },
+    "stageSame": {
+      "version": 1,
+      "root": { "title": "P11一致性根", "subtitle": "", "ultimate": null },
+      "goals": [
+        {
+          "id": "goal-aaaaaaaaaaaa",
+          "parentId": null,
+          "title": "已挂 P1 的同一目标",
+          "source": "confirmed",
+          "status": "active",
+          "createdAt": "2026-12-21T10:00:00+08:00",
+          "stageIds": ["P1"]
+        }
+      ]
+    },
+    "badShape": {
+      "version": 1,
+      "goals": {}
+    }
+  },
+  "cases": [
+    {
+      "id": "legal-active",
+      "tree": "base",
+      "goalId": "goal-aaaaaaaaaaaa",
+      "stageId": "P1",
+      "expect": { "ok": true, "effectiveGoalId": "goal-aaaaaaaaaaaa" }
+    },
+    {
+      "id": "stage-same-goal",
+      "tree": "stageSame",
+      "goalId": "goal-aaaaaaaaaaaa",
+      "stageId": "P1",
+      "expect": { "ok": true, "effectiveGoalId": "goal-aaaaaaaaaaaa" }
+    },
+    {
+      "id": "non-specific-default-warning",
+      "tree": "base",
+      "goalId": "goal-eeeeeeeeeeee",
+      "stageId": "P1",
+      "expect": { "ok": true, "effectiveGoalId": "goal-eeeeeeeeeeee", "warning": true }
+    },
+    {
+      "id": "child-legal",
+      "tree": "base",
+      "goalId": "goal-aaaaaaaaaaaa",
+      "stageId": "P1",
+      "newChildGoal": { "title": "子目标", "acceptance": "验收口径", "basis": "拆解依据" },
+      "expect": {
+        "ok": true,
+        "effectiveGoalId": "goal-a214c339183d",
+        "parentGoalId": "goal-aaaaaaaaaaaa"
+      }
+    },
+    {
+      "id": "missing-goalId",
+      "tree": "base",
+      "stageId": "P1",
+      "expect": { "ok": false, "code": "goal_invalid" }
+    },
+    {
+      "id": "goalId-blank",
+      "tree": "base",
+      "goalId": "   ",
+      "stageId": "P1",
+      "expect": { "ok": false, "code": "goal_invalid" }
+    },
+    {
+      "id": "goalId-non-string",
+      "tree": "base",
+      "goalId": 42,
+      "stageId": "P1",
+      "expect": { "ok": false, "code": "goal_invalid" }
+    },
+    {
+      "id": "goalId-shape",
+      "tree": "base",
+      "goalId": "G5.4",
+      "stageId": "P1",
+      "expect": { "ok": false, "code": "goal_invalid" }
+    },
+    {
+      "id": "goal-not-exist",
+      "tree": "base",
+      "goalId": "goal-000000000000",
+      "stageId": "P1",
+      "expect": { "ok": false, "code": "goal_invalid" }
+    },
+    {
+      "id": "goal-candidate",
+      "tree": "base",
+      "goalId": "goal-dddddddddddd",
+      "stageId": "P1",
+      "expect": { "ok": false, "code": "goal_invalid" }
+    },
+    {
+      "id": "goal-not-active",
+      "tree": "base",
+      "goalId": "goal-cccccccccccc",
+      "stageId": "P1",
+      "expect": { "ok": false, "code": "goal_not_active" }
+    },
+    {
+      "id": "non-specific-strict",
+      "tree": "base",
+      "goalId": "goal-eeeeeeeeeeee",
+      "stageId": "P1",
+      "requireMostSpecific": true,
+      "expect": { "ok": false, "code": "goal_not_specific" }
+    },
+    {
+      "id": "stage-linked-other-goal",
+      "tree": "stageOther",
+      "goalId": "goal-aaaaaaaaaaaa",
+      "stageId": "P1",
+      "expect": { "ok": false, "code": "goal_conflict" }
+    },
+    {
+      "id": "stage-duplicate-mount",
+      "tree": "stageDup",
+      "goalId": "goal-aaaaaaaaaaaa",
+      "stageId": "P1",
+      "expect": { "ok": false, "code": "goal_conflict" }
+    },
+    {
+      "id": "child-missing-fields",
+      "tree": "base",
+      "goalId": "goal-aaaaaaaaaaaa",
+      "stageId": "P1",
+      "newChildGoal": { "title": "子目标" },
+      "expect": { "ok": false, "code": "goal_invalid" }
+    },
+    {
+      "id": "child-parent-not-active",
+      "tree": "base",
+      "goalId": "goal-cccccccccccc",
+      "stageId": "P1",
+      "newChildGoal": { "title": "子目标", "acceptance": "验收口径", "basis": "拆解依据" },
+      "expect": { "ok": false, "code": "goal_not_active" }
+    },
+    {
+      "id": "child-parent-not-confirmed",
+      "tree": "base",
+      "goalId": "goal-dddddddddddd",
+      "stageId": "P1",
+      "newChildGoal": { "title": "子目标", "acceptance": "验收口径", "basis": "拆解依据" },
+      "expect": { "ok": false, "code": "goal_invalid" }
+    },
+    {
+      "id": "child-depth-exceeded",
+      "tree": "base",
+      "goalId": "goal-333333333333",
+      "stageId": "P1",
+      "newChildGoal": { "title": "子目标", "acceptance": "验收口径", "basis": "拆解依据" },
+      "expect": { "ok": false, "code": "goal_depth_exceeded" }
+    },
+    {
+      "id": "tree-invalid-shape",
+      "tree": "badShape",
+      "goalId": "goal-aaaaaaaaaaaa",
+      "stageId": "P1",
+      "expect": { "ok": false, "code": "goal_tree_invalid" }
+    }
+  ]
+}

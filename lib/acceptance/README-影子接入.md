@@ -33,8 +33,9 @@ acceptance:
 | `store\sealed\<baselineSha>\{manifest.json,tree\}` | P220 `sealV2` 封存基线树与清单（内容寻址、只增不覆盖） |
 | `store\runs\<runId>\attempt-<n>\` | P220 运行证据：`spec.json`、`result.json`、原始 stdout/stderr、`manifest.json` |
 | `receipts\<runId>\自动回执.json` / `自动回执.md` | 六段自动回执（JSON + Markdown，含 `machineSuggestion`、`finalVerdict:null`） |
+| `receipts\<runId>\验收摘要.md` | P21 确定性验收摘要（≤1500 字符，与六段回执同目录，含新鲜度标记与证据指针） |
 | `seals\<stageId>__<windowId>.json` | 投递前封存记录：规范 spec、`specSha256`、`baselineManifestSha256`、`storeDir`、工程根、发单路径与哈希、封存时间 |
-| `state\<runId>.json` | 每 run 原子状态快照（临时文件 + fsync + rename）：`runId/stageId/windowId/turnSeq/specSha/baselineSha/phase/prevPhase/attempt/attempts/timestamps/evidenceHash/error/cancelled/superseded/wouldVerdict/manualChecks/unresolved/receipt*/notify` |
+| `state\<runId>.json` | 每 run 原子状态快照（临时文件 + fsync + rename）：`runId/stageId/windowId/turnSeq/specSha/baselineSha/phase/prevPhase/attempt/attempts/timestamps/evidenceHash/error/cancelled/superseded/wouldVerdict/manualChecks/unresolved/receipt*/acceptanceSummary/notify` |
 | `journal.jsonl` | 只追加 + fsync 的审计流水：`at/runId/stageId/windowId/turnSeq/specSha/baselineSha/phase/prevPhase/actor/reason/evidenceHash/error/cancelled/attempt` |
 | `<DSH_HOME>\storages\acceptance.stop` | 热熔断文件：存在即停，可写 JSON `{actor, reason}` 或纯文本原因 |
 
@@ -70,7 +71,7 @@ acceptance:
 - `runV2` 成功后 `verifyV2Result`（核对清单/哈希/runId/attempt），再 `renderReceiptV2` 生成六段回执写入外部 `receipts\<runId>\`，状态转 `done` 并记录 `wouldVerdict`（`pass|reject|needs_human`）、`summary`、`manualChecks`、`unresolved`、`evidenceHash`（= manifest SHA256）、`resultSha256`、回执哈希。
 - 影子结果只是机器建议：影子引擎自身不调用 `记账.py` 任何子命令、不直接写 `账本\`、`决策.json`、`挂账.json`、`要求.json`、`目标树.json`，不生成 pass/reject，不改变员工写回执要求。P292 起满足 `evidence_ready + integrity.ok + 同窗口/同轮/同 runId/封存一致` 的等价交付记录交统一入口 `completion-gate` 推进到待验收（唯一写入口；无封存/不合格时不推进或走完成回报 `review=manual`）。
 - 基础设施失败（`runV2` 抛错/核验失败/`ATTEMPT_EXISTS` 复验失败）按 `maxAttempts` 有限重试，每次新 attempt 独立证据目录；用尽后 `phase:'inconclusive'`、`machineSuggestion:'needs_human'`、保存错误并记 journal，不生成回执也不假成功。
-- `notify:true` 时每个 run 至多一次诊断通知：适配器把记录交给 `index.js` 回调，后者每次实时用 `resolveReceiptRoute`/当前账本解析**当前总控**，经既有 `deliver` 投一条标题「自动验收影子诊断」的消息，内容含 `runId`、阶段、模式、机器建议、回执路径与 SHA256、证据目录与 manifest SHA256、待人工项、未解项、错误（如有）。投递失败只记 `notify-failed` 到 journal/state，不改变阶段或判读。`notify:false` 不调用投递。
+- `notify:true` 时每个 run 至多一次诊断通知：适配器把记录交给 `index.js` 回调，后者每次实时用 `resolveReceiptRoute`/当前账本解析**当前总控**，经既有 `deliver` 投一条标题「自动验收影子诊断」的消息，内容含 `runId`、阶段、模式、机器建议、回执路径与 SHA256、证据目录与 manifest SHA256、待人工项、未解项、错误（如有）；P21 起正文内嵌同一份 `验收摘要.md` 文本（新鲜时），不可用/过期时退回原始回执与证据行。投递失败只记 `notify-failed` 到 journal/state，不改变阶段或判读。`notify:false` 不调用投递。
 
 ## 6. 恢复对账与热熔断
 
@@ -117,3 +118,12 @@ Get-ChildItem lib/acceptance -Recurse -Filter *.mjs | ForEach-Object { node --ch
 - **off 监听口径**：`off`/非法配置 fail-closed 仍不装配验收引擎（不 observe、不写 `%DSH_HOME%\acceptance` store/journal、不起引擎定时器、不产生 acceptance 通知）；但 `lib/dispatch/index.js` 的统一监听仍挂 `agent/status` 与 `session/event` 各一条喂 `lib/common/run-end.js` 跟踪器与 `completion-gate`。既有 off 断言改为「不装配验收引擎 ≠ 无运行结束跟踪」。
 - **完成语义**：`classifyTurnEnd`/`createRunEndTracker` 移到 `lib/common/run-end.js`，`shadow-engine.mjs` 改成从此导入并喂同一跟踪语义；只有 `completed + idle + inbox 两队列空 + 无待答/待审批 + 无 postEnd 活动` 是正常结束候选，`error/aborted/blocked/max-tokens/interrupted/forked/unknown` 只记诊断。
 - **等价记录**：`createAcceptanceShadow` 增加注入 `advancePending`；shadow 证据就绪且 `integrity.ok` 时按 `{stageId, round, windowId, source:'sealed-evidence', runId, integrityOk, candidateManifestSha256, phase:'evidence_ready', specSha, baselineSha, normalEnd:true}` 交统一入口（`notifyEquivalentRecord`）推进；未注入时不写账本。`autoPending` 的 pending 分支改调 `advancePending`，不自行 `set-state`；`idlePendingOwned` 认 `completion-gate` 与旧 `idle-auto-pending`/`acceptance-engine`。
+
+## P21：验收摘要与通知内嵌
+
+- **builder**：`acceptance-summary.mjs` 的 `buildAcceptanceSummary({result, metadata, snapshot})` 只读输入，不调模型、不联网、不读仓库文件；从 `result.json` 与同一次 run 元数据取源值，输出 ≤1500 字符文本与 SHA256，同一输入两次生成逐字节相同。
+- **内容**：环节/轮次/runId/turnSeq/机器建议；检查汇总与逐项 id/名称/verdict/exitCode（非 pass 项带失败原因与证据指针）；完整性 ok/protectOk/candidateStable/findings（code+短消息）、specSha/baselineManifestSha/candidateManifestSha/evidenceHash；manualChecks 仅 id/name（每项都输出）；unresolved code/checkId/短消息（每项都输出）；交付改动总数、分类计数与前 20 项（每项路径与 sha256，超出预算或 20 项标截断并指向自动回执完整清单）；证据指针（证据目录与回执目录/文件名）；新鲜度（不一致列原因）。
+- **预算优先级**：必需组（manualChecks 每项、unresolved 每项、findings、非 pass 检查项及其失败原因/证据指针）先预留并始终完整输出；剩余预算依次填通过检查项明细、交付改动明细，截断时保留检查总数/交付总数与自动回执完整清单指针；必需组本身超过 1500 字符返回 `SUMMARY_TOO_LONG` 走通知退回路径。
+- **落盘**：`commitEvidence` 在六段回执写入后生成摘要，`shadow-store.mjs` 的 `writeSummary(runId, text)` 写到同目录 `验收摘要.md`；已有内容不同则 `SUMMARY_CONFLICT` 拒绝覆盖，相同内容复用。写摘要失败只记 state `acceptanceSummary.ok:false` 与 journal `summary-failed`，不阻断证据与回执落盘。
+- **新鲜度与退回**：比对内容为 state（runId/环节/窗口/轮次/specSha/基线哈希/候选哈希）、封存记录（环节/窗口/specSha256/baselineManifestSha256）与当前账本环节（id/员工窗口/退回次数/状态须为 `已发`/`进行中`/`待验收`）；任一项不一致摘要标「过期」，通知复核 `resolveStoredSummaryNotice` 不返回过期文本，通知正文改为「验收摘要：未采用（原因），退回原始回执与证据行」，原回执/证据字段照常展示。摘要缺失/缺字段/超长/哈希不符同样退回。不写账本，不改验收判定、状态机或 autoVerdict/autoPending 默认。
+- **通知**：enforce 与 shadow 的 `notify` 记录都带 `acceptanceSummary`（新鲜时含 `text`/`sha256`/`path`，否则只含 `ok:false/reason/detail`）；dispatch 通知正文在原有行后内嵌摘要文本（`验收摘要：` 后接完整摘要），首行标记、通道名、kind、收件人/收件箱与终态豁免语义不变。

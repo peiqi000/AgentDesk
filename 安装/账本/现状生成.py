@@ -943,8 +943,6 @@ def render(ledger, debt, decision, target, requirements=None, checkpoints=None, 
         "- **④ 要你定：** 方向选择：只写需要用户二选一的事，最多 2 条，每条两个选项加建议；总控已经自己定的事不写进这一栏；没有写「无」。",
         "- **⑤ 谁在跑：** 环节名 + 窗口编号；有多条时每条独占一行，每行行首加项目符号「- 」，不并成一段、不用分号并写；没有写「无」。",
         "",
-        "发单必须有的那一行（写不出就不许发）：`根因假设：……；上游：……`。",
-        "验收第一步先核这一行：根因是不是落在上游，而不是给现象打补丁。",
     ]
     for title, body in zip(BLOCK_TITLES, (block1, block2, block3, block4, block5)):
         lines.append("")
@@ -1674,6 +1672,9 @@ def build_state(inputs, target):
         "running": [one_line(s.get("id")) or "无编号" for s in stages if one_line(s.get("状态")) in RUNNING],
         "waitingAcceptance": [one_line(s.get("id")) or "无编号" for s in stages if one_line(s.get("状态")) == "待验收"],
         "conditional": [one_line(s.get("id")) or "无编号" for s in stages if one_line(s.get("状态")) == "conditional"],
+        "runningIndexes": [index for index, status in enumerate(statuses) if status in RUNNING],
+        "waitingIndexes": [index for index, status in enumerate(statuses) if status == "待验收"],
+        "conditionalIndexes": [index for index, status in enumerate(statuses) if status == "conditional"],
         "explicitIdle": explicit_idle,
         "recentInactive": [one_line(s.get("id")) or "无编号" for s in recent_window_candidates(stages)],
     }
@@ -1771,6 +1772,7 @@ def build_state(inputs, target):
         item["分类"] = category
         item["可办"] = False
         item["blockers"] = blockers
+        item["isOpen"] = status == "未清"
         item["pile"] = debt_pile_of(item) if status == "未清" else ""
         debt_items.append(item)
     debt_counts = {
