@@ -14,6 +14,29 @@ AgentDesk is a multi-agent collaboration plugin for DeepSeek Harness (DSH). Inst
 - **Safe defaults**: automated acceptance is off by default in release builds; the plugin does not broaden any window's tool permissions, does not push to Git, and does not change project rules or ledgers automatically.
 - **Handoff without gaps**: when context nears the threshold, the plugin refreshes the brief, writes a handoff card and handoff notes, opens a new controller window, and records the new controller in the ledger.
 
+## Core optimization: cutting Token use in multi-agent collaboration
+
+The main cost of multi-agent collaboration is not prompt length but **replaying the whole context on every step**. In one measured controller session, 42,099,787 Tokens were processed, of which 41,143,552 were cache reads (97.7%); the system prompt plus tool definitions took 13,988 Tokens per step, only 6.0%. The effective levers are therefore **fewer steps in long context** and shorter acceptance, handoff, and dispatch material, not just shorter prompts. AgentDesk's core optimization centers on that:
+
+- **Automated acceptance in the background**: when a worker window goes idle, the backend runs the checklist sealed in the order, stores evidence, and produces a six-part automatic receipt; it also generates an acceptance summary of at most 1500 characters and embeds it in the notification. The controller can decide from the summary and receipt without reading raw evidence item by item or rerunning checks. In the measured sample, two acceptances cost 16.59M Tokens, 40.5% of that session; an analysis estimate puts acceptance from the summary at 4–6 steps and about 1.8–2.6M Tokens (**analysis estimate**, not a measurement).
+- **Read-only dispatch material view**: before writing an order, the controller fetches current project state through a read-only view of at most 1500 characters with a snapshot time and input hash, instead of paging through the ledger; measured on a real session at 935 and 692 characters.
+- **Fewer handoff steps**: the handoff card and handoff notes are embedded in the new controller's first startup message; the new controller reads the message and reports the current state in its first round — measured at 1 step.
+- **Tool trimming and allowlist**: the controller preset keeps 17 always-on tools plus 7 switchable ones, and passes host global tools through an exact-name allowlist. The controller tool surface went from 32 to 18 tools, and tool definitions from 10,526 to 4,752 Tokens/step (host token-meter formula: tool schema JSON character count ÷4 + 4; the old value comes from the measured sample and the new value from the real request header under the same formula). Worker, read-only investigator, and discussion presets are also statically trimmed to their own tool surfaces.
+- **Single-source prompts and rules**: rules state only the current final behavior, with no old versions or compatibility history; the injected prompt character baseline only decreases.
+- **External evidence and earlier precheck**: automatic evidence is stored in a store outside the project; an order's sealed checklist and spec are prechecked before a window opens, so a bad spec is rejected with zero side effects — fewer wasted windows and reruns.
+
+| Mechanism | What it saves | Measurement basis |
+| --- | --- | --- |
+| Automated acceptance + acceptance summary in the notification | Fewer raw-evidence reads and acceptance steps for the controller | Measured: two acceptances 16.59M Tokens / 40.5%; estimate: 4–6 steps, about 1.8–2.6M; shadow replay: 9 controllable actions, summary 1471 characters |
+| Read-only dispatch material view | No ledger paging; read the material once | Measured: 935 and 692 characters; shadow replay: 1012 characters |
+| Handoff card and notes embedded in the startup message | New controller only reports current state in round one | Measured: 1 step, 0 tool calls in the first round |
+| Controller tool trimming and allowlist | Less tool definition per step | Measured: 32→18 tools, 10,526→4,752 Tokens/step (same formula) |
+| Static role preset trimming | Workers, investigators, and discussion windows carry only their own tools | Product behavior (no Token measurement) |
+| Single-source rule slimming | Shorter injection, no history sentences | Character baseline never grows |
+| External evidence + pre-dispatch precheck | No wasted windows or context; zero side effects for a bad spec | Product behavior (no Token measurement) |
+
+Shadow replay (a workflow-level replay, not a real model session): 9 controllable actions complete one acceptance and one dispatch; projected Token use is 248,304 / 1,149,613 (**projection**, not measured). Measurement bases are separated into measured, shadow replay, and analysis estimate; unmeasured items get no savings ratio and no guarantee.
+
 ## Seven capabilities
 
 | Module | What it does | How to use it |
@@ -138,7 +161,7 @@ Automated acceptance and manual verdict follow the controller prompt (工1): wor
 
 ## Compatibility and contract
 
-- Current plugin version **1.6.0**; compatible contract `current = 1`, `minSupported = 1`, supported contracts `[1, 1]`. The sole source of contract declarations is `dsh.contract` in the package's `package.json`.
+- Current plugin version **1.7.0**; compatible contract `current = 1`, `minSupported = 1`, supported contracts `[1, 1]`. The sole source of contract declarations is `dsh.contract` in the package's `package.json`.
 - Ledger scripts require Python 3.8+; the six scripts and two rule templates must live in the same directory (`init-project` places them all at once). The plugin itself only relies on the host-provided Node.js 20+ and DSH interfaces.
 - See [更新指南 (update guide)](更新指南.md) for the upgrade guide and version table, and [更新说明 (release notes)](更新说明.md) for changes per version.
 - Within contract 1 only backward-compatible additions are made. Projects record their adapted contract in `账本\插件适配.json`, written only by the project controller via `记账.py set-adapter` (`show-adapter` is read-only).
