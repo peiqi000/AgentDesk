@@ -48,7 +48,7 @@ acceptance:
 - `dispatch_stage`（默认关闭）：`flow.js` 把 `root` 与 `orderPath` 一并交给后端 `deliver`；后端在真正投递前调用同一个 `beforeDeliver`（注入的 `deps.flowBackend` 也经同一钩子包装，`off` 时为空操作）。
 - 清单定位顺序：显式 `orderPath`（dispatch_stage 记录的 `发单文件`）→ brief 中出现的 `总控\发单\*.md` 路径 → 工程根 `总控\发单\` 下以 `^<环节编号>(分隔符|$)` 开头的唯一 `.md`。只用工程根内存在的普通文件；0 个或多个匹配都安全跳过（`order_not_found`/`order_ambiguous`/`order_ambiguous_in_brief`），不误封存别的文件。
 - 标题解析沿用 `parseStageTitle` 同口径（P317 起新标题不带前缀，旧标题的 `〔dispatch〕` 前缀照旧剥掉，再去尾部时间戳）；解析不出编号记 `seal-skipped/no_stage_id`。
-- 发单 markdown 用 P220 `parseV2Checks` 提取唯一 `dsh-checks` 围栏并严格校验 v2。无围栏（`no-dsh-checks`）、v1 格式（`not-v2-checks`）、v2 不合法（`invalid-v2-checks`）都安全跳过并记 journal；随后 `sealV2({root, spec, storeDir})` 冻结封存树与清单，记录 `specSha256`/`baselineManifestSha256`。
+- 发单 markdown 用 P220 `parseV2Checks` 提取唯一 `dsh-checks` 围栏并严格校验 v2。无围栏（`no-dsh-checks`）、v1 格式（`not-v2-checks`）、v2 不合法（`invalid-v2-checks`）都安全跳过并记 journal；其中存在 `dsh-checks` 却跳过的规格问题带 `checksPresent/fix/detail` 交给派发结果 `warnings`，写明自动验收不会运行与修法。`dispatch_stage` 在占号/写发单/开窗前对即将写入的发单调用同一个 `precheckDshChecks`，不合法规格整单拒绝且零副作用。通过预检后 `sealV2({root, spec, storeDir})` 冻结封存树与清单，记录 `specSha256`/`baselineManifestSha256`。
 
 ## 4. 完成事件引擎（只记录）
 

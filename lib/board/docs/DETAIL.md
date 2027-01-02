@@ -182,7 +182,7 @@ P189 起简略条只保留「收起」，不再有「展开详细」按钮；P31
 `指挥开关.json` 只留员工窗「汇报」那层界面语义，看板**不再读它**判开没开。
 `judgeState` 的 `未开启指挥` 页也按账本解释，不再提开关文件里的布尔位。
 
-## 「已收工」这一态（P153）
+## 「已收工」这一态（P153）与开工信号（P32）
 
 账本里 `状态` 还是 `已发` / `进行中`，但员工窗其实已经收工了——这是第三种画法，不是第三种账本状态，账本一个字节都不动。
 
@@ -191,15 +191,19 @@ P189 起简略条只保留「收起」，不再有「展开详细」按钮；P31
 1. `状态` 属于 `已发` / `进行中`；
 2. 这条环节登记了 `员工窗口`，且该会话在收工事件里有记录；
 3. 该会话最后一次收工时刻**晚于**这条环节的 `最近动作`（按时间值比，不看字符串；混着 `...Z` 与 `...+08:00` 两种写法也对）。
+4. 该会话最后一次开工不晚于最后一次收工（开工更晚 = 已再次进入 running，按在跑算）。
 
-三条全中才算「已收工」；返工一次、`最近动作` 变晚之后，同一扇窗自动回到在跑。拿不到收工事件就维持原样，不编时间。
+四条全中才算「已收工」；返工一次、`最近动作` 变晚、或员工窗再次进入 running 后，同一扇窗自动回到在跑。拿不到收工事件就维持原样，不编时间；拿不到开工事件按没有开工处理。
 
 收工事件从哪来：派活插件在员工窗 turn/end 收工那条路上往 `<DSH_HOME>\logs\收工事件.jsonl` 追加一行
-`{ at, sessionId, stage, project }`（口径见 `lib\dispatch\README.md`）。看板只读它：
+`{ at, sessionId, stage, project }`（口径见 `lib\dispatch\README.md`）。开工事件由派活插件在员工窗进入 running 时
+往同目录 `开工事件.jsonl` 追加同形一行。看板两份都只读：
 
-- `recentIdleMap(file)` 只解析尾部 256KB 且 `at` 落在最近 24 小时内的行，坏行跳过；
+- `recentIdleMap(file)` / `recentRunningMap(file)` 只解析尾部 256KB 且 `at` 落在最近 24 小时内的行，坏行跳过，同窗多条取时间最新；
 - 读取按「路径 + mtime + size」缓存，文件没变就不重读、不重解析；
-- 文件不存在 / 读不到 → 空表，页面与改前一致。
+- 开工文件缺省与收工事件同目录（`config.runningEventFile` 可显式覆盖）；文件不存在 / 读不到 → 空表，按没有开工处理；
+- 会话最后一次开工晚于最后一次收工时，该会话从收工表里去掉（`effectiveIdleMap`），员工栏、环节行、侧栏计数与回看同一份数据按在跑显示。
+- 同一口径已用于共享状态与商讨现状卡（P36）：`现状生成.py` 只读同样两份日志进 `state.idleEvents` / `state.runningEvents`，商讨现状卡按同一份有效收工表判「已收工待验收」；`config.idleEventFile` / `config.runningEventFile` 与商讨 `options` 同名覆盖可经 `--idle-event-file` / `--running-event-file` 透传。
 
 页面上怎么表现（只改显示，状态与账本不动）：
 
@@ -316,7 +320,7 @@ P183 `requirement-save` 与 P186 `requirement-restore`。P227 起 GET 的 `view=
 只遍历 `状态` 是 `已发` 或 `进行中` 的环节；`生成时间 generatedAt` 与事件时刻按毫秒比，
 阈值 `30 分钟`（`RECAP_WATCH_MS`）。每个环节至多一条，按①→②→③的优先级：
 
-1. **已收工**（`idleSinceOf(stage, idleMap)` 有值，沿用 P153 口径：员工窗最后一次收工晚于最近动作）→
+1. **已收工**（`idleSinceOf(stage, idleMap)` 有值：员工窗最后一次收工晚于最近动作，且不早于最后一次开工）→
    `Pxxx 名称：员工已收工 N 分钟，等总控处理`，`kind: 'idle'`。检查点读不到时这条仍照摆。
 2. **未收工、有本轮最新检查点**，且 `generatedAt - Date.parse(at) ≥ 30 分钟` →
    `Pxxx 名称：距上次检查点 N 分钟`，`kind: 'checkpoint-age'`。不到 30 分钟不报；`at` 认不出也不报。
@@ -386,16 +390,17 @@ P183 `requirement-save` 与 P186 `requirement-restore`。P227 起 GET 的 `view=
 
 只读、不写：`指挥项目.json`（找账本，既有）、`账本.json`、`挂账.json`、`决策.json`、`要求.json`、
 `环节事件.jsonl`、`进度检查点.jsonl`（新增读）、以及 P153 的 `<DSH_HOME>\logs\收工事件.jsonl`
-（或缺省 `config.idleEventFile`）。不新建页面、路由、状态机或文件；`账本\交接包生成.py` 的块一
+（或缺省 `config.idleEventFile`）与 P32 的 `<DSH_HOME>\logs\开工事件.jsonl`（与收工事件同目录，`config.runningEventFile` 可覆盖）。不新建页面、路由、状态机或文件；`账本\交接包生成.py` 的块一
 用同一套检查点读态与匹配口径，在「在跑 / 待验收 /（有条件放行）」与「未清待处理」状态行之后给活跃环节
 补检查点行（读不到只写一行原因，不挡出包）。
 
 ## 指挥全景正式页（P176 只读基线 → P183 长期要求正式写入）
 
 P227 起该接口对所有命中已登记工程的只读窗口开放（总控、员工、普通、商讨、旧员工窗一致），
-为所有登记项目构建只读 bundle，默认仍落在请求命中的工程；`canSaveRequirements` 仍只对各自总控为真。
+为所有登记项目构建只读 bundle，默认落在请求命中的工程；每个项目带唯一 `projectKey`，当前项目带 `current:true`，
+首屏按当前项目打开且忽略 `localStorage` 里的上次项目，页面内按 `projectKey` 切换；`canSaveRequirements` 仍只对各自总控为真。
 `format=json` 返回最终前端脚本消费的
-`{schemaVersion, readOnly:true, writable:true, defaultProject, viewerSessionId, generatedAt, projects}`，
+`{schemaVersion, readOnly:true, writable:true, defaultProject, defaultProjectKey, viewerSessionId, generatedAt, projects}`，
 无 `format` 返回插件内自带的最终前端资产。P183 恢复长期要求的真实新增/编辑/停用/启用/补充说明/关联目标：
 前端只经同源 `POST /api/p2-board?view=panorama&op=requirement-save` 提交，服务端仅允许本项目总控会话并只调
 账本目录 `记账.py save-requirement`；成功才用同一次请求回读的真实 bundle 重画，失败保留原值与表单并就地显示原因；

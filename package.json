@@ -1,6 +1,6 @@
 {
   "name": "@peiqi000/agentdesk",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "license": "MIT",
   "description": "AgentDesk（多智能体工作台）：让一个会话当总控、多个会话当员工，派活、收回执、验收、记账，一屏看全。派活 / 交接 / 指挥开关 / 员工预设 / 看板 / 商讨 / Git 验收点七项能力都在本包里（自动验收 v2 按需启用、发布包默认安全关闭），关掉一条全停。",
   "repository": {

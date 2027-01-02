@@ -33,6 +33,10 @@ Git 不可用时整段不出现，原五块逐字不变。追加段任何异常�
 确定性：只读三份账本 JSON，外加同目录可选的要求表 要求.json、只追加的检查点 进度检查点.jsonl
 （缺失/空 = 可读空表；坏行跳过；全坏或读不了 = 读不到，只写一行原因不抛错）；拼文字不调模型、
 不联网、不读时钟，所以同一份账本跑两次逐字节相同。
+
+员工窗「已收工」与开工信号只读 `<DSH_HOME>\\logs\\收工事件.jsonl` 与 `开工事件.jsonl`
+（与看板同源；DSH_HOME 运行期现算，`--idle-event-file` / `--running-event-file` 可显式覆盖，
+开工文件缺省与收工文件同目录）；缺失、坏行、只读尾部 256KB 与看板同一容错口径，绝不改写日志。
 只写两个输出文件（默认 <账本目录>\\交接包.md、接班卡.md），账本数据一个字节都不写。
 详版生成失败只往 stderr 打一行「错误：…」，退出码 1，不打 traceback；详版已写、接班卡失败时
 stdout 仍保留详版成功行并另打「接班卡失败：…」，退出码 1，调用方可用已写好的详版降级。
@@ -108,6 +112,12 @@ NO_RULES = "工程根还没有规则文件（在这个目录点一次指挥开�
 # P165：进度检查点与账本同目录，只追加写；可选文件，缺失/空算可读空表，读不了或全坏不挡出包。
 CHECKPOINT_FILE = "进度检查点.jsonl"
 
+# P36：员工窗收工 / 开工事件日志（与看板同源）：<DSH_HOME>\logs\收工事件.jsonl、开工事件.jsonl。
+# 只读；DSH_HOME 运行期现算；显式 --idle-event-file / --running-event-file 可覆盖（开工缺省同目录）。
+IDLE_EVENT_FILE = "收工事件.jsonl"
+RUNNING_EVENT_FILE = "开工事件.jsonl"
+EVENT_TAIL_BYTES = 256 * 1024
+
 # P184 G-3：Git 状态只来自 lib/git/summary.js 的只读摘要；缺失或失败时整段静默。
 GIT_RECORD_FILE = "Git记录.json"
 GIT_SUMMARY_ENV = "DSH_GIT_SUMMARY_JS"
@@ -148,6 +158,83 @@ def one_line(value, limit=None):
     if limit is not None and len(text) > limit:
         text = text[:limit]
     return text
+
+
+# ---------- P36：员工窗收工 / 开工事件（只读，与看板同源） ----------
+
+def default_idle_event_file():
+    """收工事件缺省落点：<DSH_HOME>\\logs\\收工事件.jsonl（与派活/看板同一个名字）。"""
+    return os.path.join(env_home(), "logs", IDLE_EVENT_FILE)
+
+
+def resolve_event_files(idle_override="", running_override=""):
+    """解析收工 / 开工事件文件：显式覆盖优先，缺省按 DSH_HOME 现算，开工缺省与收工同目录。"""
+    idle = one_line(idle_override)
+    running = one_line(running_override)
+    idle_file = idle if idle != "" else default_idle_event_file()
+    if running != "":
+        running_file = running
+    else:
+        running_file = os.path.join(os.path.dirname(idle_file), RUNNING_EVENT_FILE)
+    return os.path.normpath(idle_file), os.path.normpath(running_file)
+
+
+def _os_reason(error):
+    """系统错误的一行短原因；不带路径。"""
+    detail = getattr(error, "strerror", None) or getattr(error, "winerror", None) or type(error).__name__
+    return one_line(detail, 120)
+
+
+def read_event_log(path, name):
+    """只读一份事件日志 → 与看板 recentIdleMap 相同的容错口径，绝不抛错、不改写文件。
+
+    - 缺失 → read=missing、items=[]；读不了 → read=broken、items=[]；原因不带本机绝对路径；
+    - 只读尾部 EVENT_TAIL_BYTES 字节，从中间切开的半行丢掉（与看板 readTailText 一致）；
+    - 坏行（不是 JSON / 不是对象 / 没有 at）跳过并计数，其余照常返回；同一文件同一字节内容
+      读出同样的 items，时间窗与「取最后一次」由消费方按看板口径判定。
+    """
+    state = {"read": "missing", "ok": False, "reason": "%s 不存在" % name, "items": [], "badLines": 0}
+    if not os.path.exists(path):
+        return state
+    if os.path.isdir(path):
+        state.update({"read": "broken", "reason": "%s 不是常规文件" % name})
+        return state
+    try:
+        size = int(os.stat(path).st_size)
+    except OSError as error:
+        state.update({"read": "broken", "reason": "%s 读不了（%s）" % (name, _os_reason(error))})
+        return state
+    text = ""
+    if size > 0:
+        start = size - EVENT_TAIL_BYTES if size > EVENT_TAIL_BYTES else 0
+        try:
+            with io.open(path, "rb") as handle:
+                if start:
+                    handle.seek(start)
+                raw = handle.read()
+        except OSError as error:
+            state.update({"read": "broken", "reason": "%s 读不了（%s）" % (name, _os_reason(error))})
+            return state
+        text = raw.decode("utf-8", errors="replace")
+        if start > 0:
+            cut = text.find("\n")
+            text = "" if cut == -1 else text[cut + 1:]
+    items = []
+    bad = 0
+    for line in text.split("\n"):
+        entry = line.strip()
+        if entry == "":
+            continue
+        try:
+            value = json.loads(entry)
+        except ValueError:
+            bad += 1
+            continue
+        if not isinstance(value, dict) or one_line(value.get("at")) == "":
+            bad += 1
+            continue
+        items.append(value)
+    return {"read": "ok", "ok": True, "reason": "", "items": items, "badLines": bad}
 
 
 def batch_text(batch):
@@ -1413,8 +1500,12 @@ def _parse_jsonl_input(text):
     return rows, bad
 
 
-def read_state_inputs(ledger_dir):
-    """一次读齐 8 类输入：原始字节（算 sha256）+ 解析值 + 读取状态；不调模型、不联网、不写盘。"""
+def read_state_inputs(ledger_dir, idle_event_file="", running_event_file=""):
+    """一次读齐 8 类账本输入 + 收工/开工事件日志：原始字节（算 sha256）+ 解析值 + 读取状态。
+
+    收工/开工事件只读 <DSH_HOME>\\logs\\ 下的日志（或显式覆盖），与看板同源；只读、不写盘、
+    不调模型、不联网。事件日志不进 inputs.files 哈希（它们是跨项目的全局日志，只作当次快照）。
+    """
     files = {}
     parsed = {}
     errors = {}
@@ -1507,6 +1598,8 @@ def read_state_inputs(ledger_dir):
             "badLines": info["badLines"],
         }
 
+    idle_path, running_path = resolve_event_files(idle_event_file, running_event_file)
+
     return {
         "files": files,
         "inputHash": state_input_digest(files),
@@ -1517,7 +1610,8 @@ def read_state_inputs(ledger_dir):
         "goalTree": goal_tree,
         "checkpoints": checkpoints,
         "stageEvents": events_state("环节事件.jsonl"),
-        "idleEvents": events_state("收工事件.jsonl"),
+        "idleEvents": read_event_log(idle_path, IDLE_EVENT_FILE),
+        "runningEvents": read_event_log(running_path, RUNNING_EVENT_FILE),
         "missing": missing,
         "errors": errors,
     }
@@ -1604,7 +1698,7 @@ def _confirmed_goal_map(tree):
 
 
 def build_state(inputs, target):
-    """纯函数：把一次读齐的 8 类输入整理成唯一结构化现状 state（不读盘、不联网、不调模型）。
+    """纯函数：把一次读齐的 8 类账本输入与收工/开工事件整理成唯一结构化现状 state（不读盘、不联网、不调模型）。
 
     inputs 来自 read_state_inputs；target 至少含 root。返回 state 契约字段：
     schemaVersion/generatorVersion/inputs.hash/inputs.files/batch/meta/goals/stages/debts/
@@ -1937,6 +2031,7 @@ def build_state(inputs, target):
         "checkpoints": inputs["checkpoints"],
         "stageEvents": inputs["stageEvents"],
         "idleEvents": inputs["idleEvents"],
+        "runningEvents": inputs["runningEvents"],
         "missing": inputs["missing"],
     }
     state["views"] = {"discuss": _discuss_view_of(state)}
@@ -2161,12 +2256,16 @@ def main(argv=None):
                         help="只向 stdout 打结构化 state JSON（不写详情/接班卡/现状.json）")
     parser.add_argument("--state-out", default=None,
                         help="把 state JSON 原子写到该路径（不写真实账本数据）")
+    parser.add_argument("--idle-event-file", default=None,
+                        help="收工事件文件；省略时按 DSH_HOME 现算 <DSH_HOME>\\logs\\收工事件.jsonl（与看板同源）")
+    parser.add_argument("--running-event-file", default=None,
+                        help="开工事件文件；省略时与收工事件文件同目录的 开工事件.jsonl")
     args = parser.parse_args(argv)
 
     try:
         target = resolve_target(args)
         ledger_dir = os.path.dirname(target["ledger"])
-        inputs = read_state_inputs(ledger_dir)
+        inputs = read_state_inputs(ledger_dir, args.idle_event_file or "", args.running_event_file or "")
         for name in ("账本.json", "挂账.json", "决策.json"):
             read = inputs["files"].get(name, {}).get("read")
             if read != "ok":

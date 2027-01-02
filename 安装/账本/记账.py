@@ -10,7 +10,7 @@
   backfill-events / add-requirement / set-requirement / save-requirement /
   list-requirements / checkpoint / goal-event / restore-requirement /
   retry-event / classify-requirement / link-stages / set-evidence /
-  set-adapter / show-adapter / rewrite-debt / plan-add / plan-remove
+  set-adapter / show-adapter / rewrite-debt / plan-add / plan-remove / readiness
 其它一律报错、退出码 2。
 
 checkpoint 是员工中途留检查点的唯一写入口（P164）：只向同目录的 进度检查点.jsonl
@@ -7892,6 +7892,293 @@ def init_project_locked(args, root, name, ledger, ledger_dir, reg_file):
     return 0
 
 
+# ---------- 工程就绪（接管后的幂等补缺） ----------
+
+READY_CONTRACT_KEY = "契约"
+READY_CONTRACT_REL = os.path.join("总控", "契约", "账本-v1.md")
+READY_EMPTY_GOAL_TREE = {
+    "version": 1,
+    "root": {"title": "", "subtitle": "", "ultimate": None},
+    "goals": [],
+}
+
+
+def _ready_json_problem(path, validate):
+    """已存在的 JSON 文件是否有问题：返回 None（可读且结构正常）或一行原因。"""
+    if os.path.isdir(path):
+        return "读不了：目标是目录"
+    if not os.path.isfile(path):
+        return "读不了：不是常规文件"
+    try:
+        with open(path, "rb") as handle:
+            raw = handle.read()
+    except OSError as error:
+        return "读不了：%s" % one_line(error)
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        return "读不了：不是 UTF-8（%s）" % one_line(error)
+    if text.strip() == "":
+        return "结构损坏：空文件不是合法 JSON"
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as error:
+        return "结构损坏：不是合法 JSON（第 %d 行第 %d 列：%s）" % (
+            error.lineno, error.colno, one_line(error.msg))
+    except ValueError as error:
+        return "结构损坏：不是合法 JSON（%s）" % one_line(error)
+    return validate(data)
+
+
+def _ready_int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _ready_validate_ledger(data):
+    if not isinstance(data, dict):
+        return "结构损坏：顶层不是对象"
+    for key in ("工程", "批次"):
+        if key not in data:
+            return "结构损坏：缺字段 %s" % key
+        if not isinstance(data[key], str):
+            return "结构损坏：%s 应为字符串" % key
+    for key in ("部分", "环节"):
+        if key not in data:
+            return "结构损坏：缺字段 %s" % key
+        if not isinstance(data[key], list):
+            return "结构损坏：%s 应为数组" % key
+    for index, item in enumerate(data["部分"]):
+        if not isinstance(item, dict):
+            return "结构损坏：部分[%d] 不是对象" % index
+    for index, item in enumerate(data["环节"]):
+        if not isinstance(item, dict):
+            return "结构损坏：环节[%d] 不是对象" % index
+        stage_id = item.get("id")
+        if not isinstance(stage_id, str) or stage_id.strip() == "":
+            return "结构损坏：环节[%d] 缺 id" % index
+        state = item.get("状态")
+        if state is not None and state not in STATES:
+            return "结构损坏：环节 %s 状态非法（%s）" % (stage_id, state)
+    control = data.get("总控")
+    if not isinstance(control, dict):
+        return "结构损坏：总控 应为对象"
+    if "sessionId" not in control:
+        return "结构损坏：总控 缺 sessionId"
+    if control["sessionId"] is not None and not isinstance(control["sessionId"], str):
+        return "结构损坏：总控.sessionId 应为字符串或 null"
+    if "接手轮次" in control and (not _ready_int(control["接手轮次"]) or control["接手轮次"] < 1):
+        return "结构损坏：总控.接手轮次 应为正整数"
+    return None
+
+
+def _ready_validate_requirements(data):
+    if not isinstance(data, list):
+        return "结构损坏：顶层不是数组"
+    for index, item in enumerate(data):
+        if not isinstance(item, dict):
+            return "结构损坏：第 %d 条不是对象" % (index + 1)
+        if "状态" in item and item["状态"] not in REQ_STATES:
+            return "结构损坏：第 %d 条状态非法（%s）" % (index + 1, item["状态"])
+        if "强度" in item and item["强度"] not in REQ_STRENGTHS:
+            return "结构损坏：第 %d 条强度非法（%s）" % (index + 1, item["强度"])
+        if "适用类型" in item and item["适用类型"] not in REQ_TYPES:
+            return "结构损坏：第 %d 条适用类型非法（%s）" % (index + 1, item["适用类型"])
+        if "受众" in item:
+            audit = item["受众"]
+            if not isinstance(audit, list) or any(not isinstance(one, str) for one in audit):
+                return "结构损坏：第 %d 条受众应为字符串数组" % (index + 1)
+        if "短规则" in item and not isinstance(item["短规则"], str):
+            return "结构损坏：第 %d 条短规则应为字符串" % (index + 1)
+    return None
+
+
+def _ready_validate_tree(data):
+    if not isinstance(data, dict):
+        return "结构损坏：顶层不是对象"
+    if not _ready_int(data.get("version")):
+        return "结构损坏：version 应为整数"
+    root = data.get("root")
+    if not isinstance(root, dict):
+        return "结构损坏：root 应为对象"
+    for key in ("title", "subtitle"):
+        if key in root and not isinstance(root[key], str):
+            return "结构损坏：root.%s 应为字符串" % key
+    if "ultimate" in root and root["ultimate"] is not None and not isinstance(root["ultimate"], str):
+        return "结构损坏：root.ultimate 应为字符串或 null"
+    goals = data.get("goals")
+    if not isinstance(goals, list):
+        return "结构损坏：goals 应为数组"
+    for index, item in enumerate(goals):
+        if not isinstance(item, dict):
+            return "结构损坏：goals[%d] 不是对象" % index
+        goal_id = item.get("id")
+        if not isinstance(goal_id, str) or goal_id.strip() == "":
+            return "结构损坏：goals[%d] 缺 id" % index
+        if "status" in item and item["status"] not in GOAL_STATUSES:
+            return "结构损坏：目标 %s 状态非法（%s）" % (goal_id, item["status"])
+        if "source" in item and item["source"] not in ("confirmed", "candidate"):
+            return "结构损坏：目标 %s 来源非法（%s）" % (goal_id, item["source"])
+    depth = data.get(GOAL_DEPTH_FIELD)
+    if depth is not None and (not _ready_int(depth) or depth < GOAL_DEPTH_MIN or depth > GOAL_DEPTH_MAX):
+        return "结构损坏：%s 应为 %d–%d 的整数" % (GOAL_DEPTH_FIELD, GOAL_DEPTH_MIN, GOAL_DEPTH_MAX)
+    return None
+
+
+def _ready_validate_debts(data):
+    if not isinstance(data, list):
+        return "结构损坏：顶层不是数组"
+    for index, item in enumerate(data):
+        if not isinstance(item, dict):
+            return "结构损坏：第 %d 条不是对象" % (index + 1)
+        if "状态" in item and item["状态"] not in DEBT_STATES:
+            return "结构损坏：第 %d 条状态非法（%s）" % (index + 1, item["状态"])
+    return None
+
+
+def _ready_validate_decisions(data):
+    if not isinstance(data, list):
+        return "结构损坏：顶层不是数组"
+    for index, item in enumerate(data):
+        if not isinstance(item, dict):
+            return "结构损坏：第 %d 条不是对象" % (index + 1)
+        if "id" in item and not isinstance(item["id"], str):
+            return "结构损坏：第 %d 条 id 应为字符串" % (index + 1)
+    return None
+
+
+def _ready_validate_switch(data):
+    if not isinstance(data, dict):
+        return "结构损坏：顶层不是对象"
+    if not isinstance(data.get("默认"), bool):
+        return "结构损坏：默认 应为布尔值"
+    if not isinstance(data.get("会话"), dict):
+        return "结构损坏：会话 应为对象"
+    if not isinstance(data.get("继承"), list):
+        return "结构损坏：继承 应为数组"
+    return None
+
+
+def _ready_contract_problem(path):
+    if os.path.isdir(path):
+        return "读不了：目标是目录"
+    if not os.path.isfile(path):
+        return "读不了：不是常规文件"
+    try:
+        with open(path, "rb") as handle:
+            raw = handle.read()
+    except OSError as error:
+        return "读不了：%s" % one_line(error)
+    try:
+        raw.decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        return "读不了：不是 UTF-8（%s）" % one_line(error)
+    return None
+
+
+def _ready_contract_source(source):
+    """读取随包契约基线：返回 (问题|null, 文本)。"""
+    if source == "":
+        return "缺少随包契约基线（未提供 --contract-source）", None
+    if os.path.isdir(source):
+        return "读不了随包契约基线：目标是目录（%s）" % source, None
+    if not os.path.isfile(source):
+        return "缺少随包契约基线：%s" % source, None
+    try:
+        text, _bom = read_text_file(source)
+    except LedgerError as error:
+        return "读不了随包契约基线：%s" % one_line(error), None
+    if text is None:
+        return "缺少随包契约基线：%s" % source, None
+    return None, text
+
+
+def cmd_readiness(args):
+    """工程就绪：幂等补齐六份数据空容器与随包契约基线，不覆盖已有文件。"""
+    root = os.path.normpath(args.root)
+    if not os.path.isabs(root):
+        return refuse("拒绝：--root 要是绝对路径（收到 %s）" % args.root)
+    if not os.path.isdir(root):
+        return refuse("拒绝：--root 不存在或不是目录：%s" % root)
+    ledger = os.path.normpath(args.ledger or os.path.join(root, "账本", "账本.json"))
+    if not os.path.isabs(ledger):
+        return refuse("拒绝：--ledger 要是绝对路径（收到 %s）" % args.ledger)
+    if not is_under(ledger, root):
+        return refuse("拒绝：--ledger 必须落在 --root 内（收到 %s；根是 %s）；不写任何文件"
+                      % (ledger, root))
+    name = (getattr(args, "name", None) or "").strip() or os.path.basename(root.rstrip("\\/")) or root
+    ledger_dir = os.path.dirname(ledger)
+    contract_target = os.path.join(root, READY_CONTRACT_REL)
+    contract_source = str(getattr(args, "contract_source", None) or "").strip()
+    os.makedirs(ledger_dir, exist_ok=True)
+    specs = (
+        ("账本.json", ledger, lambda: new_project_ledger(name), _ready_validate_ledger),
+        ("要求.json", os.path.join(ledger_dir, "要求.json"), lambda: [], _ready_validate_requirements),
+        ("目标树.json", os.path.join(ledger_dir, "目标树.json"), lambda: copy.deepcopy(READY_EMPTY_GOAL_TREE),
+         _ready_validate_tree),
+        ("挂账.json", os.path.join(ledger_dir, "挂账.json"), lambda: [], _ready_validate_debts),
+        ("决策.json", os.path.join(ledger_dir, "决策.json"), lambda: [], _ready_validate_decisions),
+        ("指挥开关.json", os.path.join(ledger_dir, "指挥开关.json"), lambda: new_project_switch(),
+         _ready_validate_switch),
+    )
+    items = []
+    by_key = {}
+    creates = []
+    with FileLock(os.path.join(ledger_dir, ".记账.lock")):
+        for key, path, blank, validate in specs:
+            item = {"key": key, "path": os.path.abspath(path), "status": "", "reason": ""}
+            if os.path.lexists(path):
+                problem = _ready_json_problem(path, validate)
+                if problem:
+                    item["status"] = "not-ready"
+                    item["reason"] = problem
+                else:
+                    item["status"] = "existing"
+            else:
+                item["status"] = "created"
+                creates.append((key, path, blank()))
+            items.append(item)
+            by_key[key] = item
+        contract_item = {"key": READY_CONTRACT_KEY, "path": os.path.abspath(contract_target),
+                         "status": "", "reason": ""}
+        if os.path.lexists(contract_target):
+            problem = _ready_contract_problem(contract_target)
+            if problem:
+                contract_item["status"] = "not-ready"
+                contract_item["reason"] = problem
+            else:
+                contract_item["status"] = "existing"
+        else:
+            problem, text = _ready_contract_source(contract_source)
+            if problem:
+                contract_item["status"] = "not-ready"
+                contract_item["reason"] = problem
+            else:
+                contract_item["status"] = "created"
+                creates.append((READY_CONTRACT_KEY, contract_target, text))
+        items.append(contract_item)
+        by_key[READY_CONTRACT_KEY] = contract_item
+        if creates:
+            try:
+                for _key, path, _data in creates:
+                    folder = os.path.dirname(path)
+                    if folder:
+                        os.makedirs(folder, exist_ok=True)
+                commit([(path, data) for _key, path, data in creates], backup=False)
+            except Exception as error:
+                reason = "写入失败：%s" % one_line(error)
+                for key, _path, _data in creates:
+                    by_key[key]["status"] = "not-ready"
+                    by_key[key]["reason"] = reason
+    payload = {
+        "ok": True,
+        "root": os.path.abspath(root),
+        "ledger": os.path.abspath(ledger),
+        "items": items,
+    }
+    print(json.dumps(payload, ensure_ascii=False))
+    return 0
+
+
 # ---------- 进度检查点（P164） ----------
 
 def checkpoint_text(raw, name, required, limit):
@@ -8553,6 +8840,14 @@ def build_parser():
     s.add_argument("--force", action="store_true",
                    help="忽略输入摘要 stamp，强制重跑选定/自动任务")
 
+    s = sub.add_parser("readiness", parents=[common],
+                       help="工程就绪：补齐缺失的六份数据空容器与随包契约基线（幂等，不覆盖已有）")
+    s.add_argument("--root", required=True, help="项目根目录（绝对路径）")
+    s.add_argument("--ledger", default=None, help="账本文件绝对路径；缺省 <root>\\账本\\账本.json")
+    s.add_argument("--name", default=None, help="项目名（只在新建 账本.json 时使用）；缺省取目录名")
+    s.add_argument("--contract-source", dest="contract_source", default=None,
+                   help="随包契约基线 账本-v1.md 的绝对路径；目标 总控\\契约\\账本-v1.md 缺失时复制")
+
     s = sub.add_parser("init-project", parents=[common],
                        help="登记新项目并建 账本\\、共用规则与员工资料\\（含 .dsh-root 与员工规则；幂等：旧条目一字不动）")
     s.add_argument("--root", required=True, help="项目根目录（绝对路径）")
@@ -9134,6 +9429,7 @@ HANDLERS = {
     "list": cmd_list_requirements,
     "checkpoint": cmd_checkpoint,
     "refresh-derived": cmd_refresh_derived,
+    "readiness": cmd_readiness,
 }
 
 
@@ -9144,7 +9440,7 @@ def main(argv):
         return refuse("拒绝：缺子命令。可用：%s" % " ".join(HANDLERS.keys()))
     want_json = bool(getattr(args, "json", False)) and args.cmd not in (
         "show", "list-requirements", "list", "show-adapter", "stage-status",
-        "refresh-derived")
+        "refresh-derived", "readiness")
     capture = io.StringIO() if want_json else None
     rc = 0
     try:
@@ -9195,6 +9491,9 @@ def run_command(args):
         return HANDLERS[cmd](args)
     if cmd == "init-project":
         # 目标账本还没建，锁不了本目录的账本锁；它自己按目标账本目录取锁
+        return HANDLERS[cmd](args)
+    if cmd == "readiness":
+        # 目标账本目录可能还不存在；就绪命令自己按目标账本目录取锁，输出结构化 JSON
         return HANDLERS[cmd](args)
     if cmd == "refresh-derived" and bool(getattr(args, "check", False)):
         # P291：--check 只读报告，不建锁文件（不写任何文件）

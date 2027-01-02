@@ -11,11 +11,12 @@ Host 插件。向模型注册**唯一发送工具** `dispatch`（`targets` 同�
 ## P22：发单原料与派发前 dsh-checks 预检
 
 - **发单原料（只读）**：在工程根运行 `node 01_开发工作区\成品\dsh-command-deck\lib\common\发单原料.mjs --目标 goal-…`（开发工作区根可写 `node 成品\dsh-command-deck\lib\common\发单原料.mjs --目标 goal-…`），stdout 只输出 ≤1500 字符的原料文本：目标 id/标题/验收口径/状态/父目标或进行中子目标约束、按 `requirements-section.js` 适用性筛出的总控生效要求（R# + 短规则）、相关事实（同目标已发/进行中/待验收环节 P#、未清待处理 G#、相关决策 D#、最近证据或回执路径）、执行约束来源（六字段/发单规则 `lib\switch\settings-section.js`、`lib\dispatch\flow.js`、`AGENTS.md`；只读探查模板 `lib\dispatch\只读探查发单模板.md`；预检入口与 v2 字段 `lib\acceptance\v2\validate.mjs`）。相关决策按完整文本做 token 边界匹配，只认目标稳定 id（`goal-…`）与关联环节编号（`P#`）；目标 G 编号与旧待处理 G# 同名，不作匹配 token。数据来自 `lib\common\project-state.js` 的统一现状（`ensureState` + `现状生成.py`），带快照时间（现状数据里的最大时间值）与输入哈希（`inputs.hash`），同输入逐字节一致；不写账本/不占号/不调模型。目标缺失、未知或现状不可读时退出非 0 并在 stderr 给出明确错误，stdout 不输出半截文本。超 1500 字符时按「目标口径 > 适用要求 > 相关事实 > 执行约束」保留优先级确定性裁剪，各组保留总数与来源指针。
-- **派发前预检**：`dispatch` 的 `kind:'new'` 在开窗、占号/预留、登记、投递之前，用 `lib\acceptance\shadow-engine.mjs` 导出的 `precheckDispatchOrder` / `precheckDshChecks` 对发单文件执行 v2 解析与完整性预检；封存（`beforeDeliver`）调用同一个 `precheckDshChecks`，规则只有一套。无 `dsh-checks` 块放行（行为不变）；块存在但不合法（非 v2、坏 JSON/schema、数据文件进 protect、protect 与 deliverables 重叠、exclude 遮住 protect、protect 无命中）时整项 `ok:false`，`error.code='DSH_CHECKS_PRECHECK_FAILED'`，带 `name:'DispatchChecksPrecheckError'`、`field`、`mode`（`not-v2-checks`/`invalid-v2-checks`/`integrity`）、`reason`、`fix` 与可读 `message`，不开窗、不占号、不登记、不置「已发」、不投递，原发单文件保留可编辑；发单定位失败、读不出、快照基础设施异常按降级放行（不阻断派发）。`dispatch_stage` 的封存钩子与投递语义不变。
+- **派发前预检**：`dispatch` 的 `kind:'new'` 在开窗、占号/预留、登记、投递之前，用 `lib\acceptance\shadow-engine.mjs` 导出的 `precheckDispatchOrder` / `precheckDshChecks` 对发单文件执行 v2 解析与完整性预检；`dispatch_stage` 在容量占槽、占号、写发单、开窗、登记、投递之前，对即将写入的发单文本调用同一个 `precheckDshChecks`；封存（`beforeDeliver`）也调用同一个函数，规则只有一套。无 `dsh-checks` 块放行（行为不变）；块存在但不合法（非 v2、坏 JSON/schema、数据文件进 protect、protect 与 deliverables 重叠、exclude 遮住 protect、protect 无命中）时整项/整单 `ok:false`，`error.code='DSH_CHECKS_PRECHECK_FAILED'`，带 `name:'DispatchChecksPrecheckError'`、`field`、`mode`（`not-v2-checks`/`invalid-v2-checks`/`integrity`）、`reason`、`fix` 与可读 `message`（写明字段与修法、自动验收不会运行），`dispatch` 不开窗、不占号、不登记、不置「已发」、不投递，原发单文件保留可编辑；`dispatch_stage` 不占号、不写发单、不开窗、不写账本、不建目录、不投递；发单定位失败、读不出、快照基础设施异常按降级放行（不阻断派发）。
 
 ## P16：派发单入口默认启用（`dispatch_stage`）
 
 - **默认标准入口**：根 `cordis.patch.yml` 的 `dsh-dispatch.config.dispatchEvent` 默认 `true`，总控派新单走 `dispatch_stage`：`requestId`、`name`、`taskType`、`content`（六字段）、`goalId` 必填，可选 `part`/`prefix`/`orderPath`/`writePaths`/`newChildGoal`/`requireMostSpecific`/`allowParallel`。一次调用完成自动分配编号（系统分配，不自行算最大号+1）、按请求生成发单文件、开窗、登记、投递；`requestId` 重放幂等，中途失败按事件流水续跑。
+- **启动消息结构**：`briefOf()` 生成「〔系统投递｜来自 总控〕→ 派发行（含「发单文件：<路径>」）→ 固定提示「发单全文已附在下面，无需再读该文件；它仅供留档与验收引用。」→ 任务类型与边界 → 完整发单全文」；实施与只读探查一致，完整发单只附一次，发单文件的留档与封存链路不变。
 - **兼容/低层路径**：需要先写已编号发单、或沿用旧流程时仍用 `记账.py reserve-stage` 取号（写进发单/标题/目录）+ `dispatch`（带同一 `requestId` 与 `itemKey`）。旧单（标题带号、无 `requestId`）继续兼容，只拒已存在/已预留号。示例：
 
   ```powershell
@@ -188,10 +189,10 @@ dispatch({ targets: [{ kind: 'session', sessionId: 'session-xxx', text: 'P300 �
 
 全局 `AGENTS.md` 的「任务与记忆」是硬注入，员工窗会照着建 `任务记录.md`。本插件在 `tools/pre-execute` 上挂一条拦截：
 
-- 挂在 `tools/pre-execute`，每次执行按 `resolveWindowIdentity` 现算身份/任务模式：覆盖 `write`、`edit`、`apply_patch`（解析 Add/Update/Delete/Move to 全部目标，任一处越界整单拒，解析失败拒）、`str_replace_editor`（`view` 只读放行）、`document_convert`/`document_recalculate`、`report_progress` 与受限模式的 shell（`pwsh`/`bash` 等）。
+- 挂在 `tools/pre-execute`，每次执行按 `resolveWindowIdentity` 现算身份/任务模式：覆盖 `write`、`edit`、`apply_patch`（解析 Add/Update/Delete/Move to 全部目标，任一处越界整单拒，解析失败拒）、`str_replace_editor`（`view` 只读放行）、`document_convert`/`document_recalculate`、`report_progress` 与 shell（`pwsh`/`bash` 等）。
 - 实施模式只可写本环节目录（账本 `环节[].目录`）与 `授权写路径` 清单内路径；清单外产品/规则/配置/账本/受保护路径/跨工程/`..`/绝对路径/UNC/符号链接逃逸全拒并返回稳定错误码。
-- 只读探查与未知模式只可写本环节目录；shell、`document_*`、`report_progress` 一律拒绝（`employee_action_not_allowed`）。**实施模式的 shell 保留为已知残余**（员工需跑测试），不算已被路径清单覆盖；宿主层收紧建议见过程稿/未解项。
-- 员工窗任何写工具目标文件名 `任务记录.md` 都拒绝（`employee_no_memory_file`）；账本数据/生成脚本仍拒（`employee_no_ledger_write`）；其他环节目录仍拒（`employee_no_other_stage`）。总控与普通（非商讨）窗放行；商讨模式不获得项目写权限。
+- 只读探查与未知模式只可写本环节目录；`document_*`、`report_progress` 一律拒绝（`employee_action_not_allowed`）。shell 对实施、只读探查与商讨模式（role=normal + mode=discuss）放行，属已知残余（写入无法按路径清单约束，规则禁止借它越权写）；未知模式关闭 shell。**实施模式的 shell 保留为已知残余**（员工需跑测试），不算已被路径清单覆盖；宿主层收紧建议见过程稿/未解项。
+- 员工窗任何写工具目标文件名 `任务记录.md` 都拒绝（`employee_no_memory_file`）；账本数据/生成脚本仍拒（`employee_no_ledger_write`）；其他环节目录仍拒（`employee_no_other_stage`）。总控与普通（非商讨）窗放行；商讨模式不获得项目写权限，写工具只额外放行商讨方案文档，shell 只做查证与最小诊断，不得借它写产品、规则、配置、账本、别人目录或越出商讨方案文档范围。
 
 ## 日志
 
@@ -204,15 +205,17 @@ dispatch({ targets: [{ kind: 'session', sessionId: 'session-xxx', text: 'P300 �
 `rejected` 行额外带 `code`、`sessionId`、`cwd` 与 `execKeys/agentKeys/sessionKeys/headerKeys`（探测 exec 用）。
 日志写失败不影响投递。删除不撤回已排队消息，故任务兜底时间设为 1 小时后触发。
 
-## 收工事件（P153）
+## 收工事件（P153）与开工事件（P32）
 
 员工窗 turn/end 走完收工那条路（`handleAgentStatus` 认 `idle`）时，除了进内存环形缓冲给提醒弹卡用，还向
 `<DSH_HOME>\logs\收工事件.jsonl` 追加一行 JSON：`{ at, sessionId, stage, project }`，UTF-8、一行一条、只追加。
+员工窗进入 running（`handleAgentStatus` 认 `running`，含总控或用户新消息唤醒）时向同目录 `开工事件.jsonl` 追加同形一行；
+员工窗判识与收工同口径（预设 `worker*`/`explorer` 或账本 `环节[].员工窗口`），总控、普通、商讨与子代理窗不记。
 
-- 落点是 `idleEventFile()`：`DSH_HOME` 运行期现算（缺省 `~/.dsh-new`）；
-- 目录不存在就建；写失败只在 stderr 告警一行，收工与自动回执照旧，不中断、不抛；
-- 两样同源：没接缓冲的调用方两边都不写，不会只落盘一半；
-- 看板插件读同一份文件判「已发 / 进行中，但员工窗其实已经收工了」，口径见
+- 落点是 `idleEventFile()` / `runningEventFile()`：`DSH_HOME` 运行期现算（缺省 `~/.dsh-new`）；
+- 目录不存在就建；写失败只在 stderr 告警一行，收工、开工与自动回执照旧，不中断、不抛；
+- 收工两样同源：没接缓冲的调用方两边都不写，不会只落盘一半；开工事件不依赖缓冲；
+- 看板插件读这两份文件判「已发 / 进行中，但员工窗其实已经收工了」或「再次开工按在跑」，口径见
   `lib\board\docs\DETAIL.md` 的「已收工」一节。账本一个字节都不动。
 - 单测把 `DSH_HOME` 指到临时目录（`tests\收工事件落盘.test.mjs` 与本目录另两个会走到收工的用例），
   绝不写开发机那份真 HOME。
@@ -309,14 +312,14 @@ profile 用 `link:` 指到本目录，改完源码重新装一次，新开窗口
 - **封存前预检**：`acceptance.mode` 为 `shadow`/`enforce` 时，投递前封存钩子在 `sealV2` 之前先校验 `dsh-checks` 的 `integrity.protect` 与 `integrity.deliverables`：
   - `protect` 中被 `exclude` 排除的模式/路径、工程里不存在或没有进入封存基线的字面量、未命中任何基线文件的通配模式 → 预检失败，**不尝试封存**；原因写明 `integrity.protect[i]=模式`、被哪条 `integrity.exclude[j]=模式` 排除（或基线缺文件），并给出修法：删掉该 protect 项，或把该路径移出 exclude / 收窄 exclude 模式；缺文件则改正路径或补上文件。
   - `deliverables` 允许是尚未创建的新文件，但被 `exclude` 排除的模式/路径会在验收时观察不到改动 → 预检失败，写明 `integrity.deliverables[i]=模式` 与对应的 `integrity.exclude[j]=模式`，修法是把该路径移出 exclude 或从 deliverables 删掉该项。
-  - 预检失败记 journal `phase:"seal-failed"`（`reason` 以 `V2_VALIDATION_FAILED: dsh-checks 预检失败` 开头），不写封存记录、不启动自动验收。
+  - 完整性预检失败记 journal `phase:"seal-failed"`（`reason` 以 `V2_VALIDATION_FAILED: dsh-checks 预检失败` 开头），规格解析/校验失败记 `phase:"seal-skipped"`（`reason` 为 `not-v2-checks`/`invalid-v2-checks` 等），都不写封存记录、不启动自动验收。
 - **失败可见**：任何封存失败（预检失败、`sealV2` 抛错如 `STORE_INSIDE_ROOT`、发单不可读等）都让总控在派单当轮看到：
   - 投递日志 `<DSH_HOME>\logs\指挥-投递.jsonl` 写一行 `step:"seal-failed"`、`ok:false`、`reason`（预检为 `DSH_CHECKS_PRECHECK_FAILED`）、`detail`（具体原因与修法）、`tool`（`dispatch` 或 `dispatch_stage`）；
-  - 返回结果新增**可选**字段 `warnings: string[]`：`dispatch` 的目标项带 `warnings`，整批顶层带汇总 `warnings`（含 `目标 i（kind）` 前缀）；`dispatch_stage` 结果顶层带 `warnings`。每条以 `〔封存告警〕` 开头，含具体原因、修法提示与「派活仍成功，但没有封存记录，不会生成自动验收回执」。
-  - 开窗、登记、投递与 `ok/succeeded/failed/queued` 语义不变（告警不算失败）；成功封存、跳过（无 `dsh-checks`/v1/坏清单/找不到唯一发单/无环节编号）、`mode:"off"` 或未启用自动验收时不产生 `warnings`，结果形状与旧口径一致。
+  - 返回结果新增**可选**字段 `warnings: string[]`：`dispatch` 的目标项带 `warnings`，整批顶层带汇总 `warnings`（含 `目标 i（kind）` 前缀）；`dispatch_stage` 结果顶层带 `warnings`。每条以 `〔封存告警〕` 开头，含具体原因、修法提示与「自动验收不会运行，也不会生成自动验收回执」；存在 `dsh-checks` 但封存被跳过（`not-v2-checks`/`invalid-v2-checks`/`seal-spec-invalid`/`seal-identity-mismatch`/`seal-spec-mismatch`）时同样产生可见告警，并写投递日志 `step:"seal-skipped"`。
+  - 开窗、登记、投递与 `ok/succeeded/failed/queued` 语义不变（告警不算失败）；成功封存、无 `dsh-checks`、找不到唯一发单/无环节编号、`mode:"off"` 或未启用自动验收时不产生 `warnings`，结果形状与旧口径一致。
   - `kind:'session'` 补注路径不触发投递前封存，不产生封存告警。
 - **总控怎么改**：看到 `warnings` 或日志里的 `seal-failed` 后，按 `detail`/`reason` 定位发单的 `dsh-checks`：① `protect`/`deliverables` 写了被 `exclude` 排除的路径 → 删掉该项，或把该路径移出 `exclude`；② `protect` 字面量在工程里不存在 → 删掉该项或改正路径；③ 其他封存失败（如 store 配到工程内）→ 修配置。修好后重新派单。
-- **自测**：`lib\dispatch\tests\P249_封存失败可见与保护项预检.test.mjs`（protect/exclude 与 deliverables/exclude 冲突的原因与修法、基线缺文件、其他封存失败可见、成功封存无告警、无 dsh-checks/off 无告警、旧结果形状不变、dispatch_stage 与 kind:'session' 路径）。
+- **自测**：`lib\dispatch\tests\P249_封存失败可见与保护项预检.test.mjs`（protect/exclude 与 deliverables/exclude 冲突的原因与修法、基线缺文件、其他封存失败可见、成功封存无告警、无 dsh-checks/off 无告警、旧结果形状不变、dispatch_stage 非法 protect 含账本数据零副作用拒绝、合法规格封存与重放幂等、封存跳过告警可见、kind:'session' 路径）。
 
 ## P250：保护项与交付范围重叠预检
 
@@ -595,5 +598,5 @@ python 账本\记账.py stage-status --requestId req-20261226-01 --itemKey 0 --j
 - **新增 `preset-orchestrator`（config id `orchestrator`、显示名「总控」、order 40）**：根 `cordis.patch.yml` 的 insert 在 `preset-explorer` 之后新增一行。`plugins` 按宿主 standard 删行后保留 `persona`、`agent-instructions`、`time-context`、`tool-bash`、`tool-pwsh`、`tool-fs`（read/readImage/write/edit/applyPatch 全开）、`tool-fs-search`、`tool-jobs`、`compaction` 组、`tool-ask-user`、`tool-todo`、`tool-web`，另挂 `orchestrator-tools` 白名单闸；删掉 planning 组、command-goal/tool-goal、skill-filesystem/tool-skill（技能目录注入随之消失）、tool-schedule、delegation 整组（子代理全套含 `subagent_codex`）、tool-cordis、present、tool-document、tool-plugin-manager/tool-plugin-market。宿主当前 standard 定义里没有 `progress-updates` 插件行，本预设未加不可解析的占位行；工具面仍是方案要求的常驻 17 + 按开关 7。
 - **精确名字白名单闸（`lib\presets\lib\orchestrator-tools.js`）**：只放行 9 个精确名字：`dispatch`、`handoff`、`dispatch_stage`、`accept_stage`、`goal_event`、`git_status`、`git_begin`、`git_accept`、`git_rollback`；其余宿主全局工具（含 `dispatch_x`/`git_status_x` 等近似名、浏览器、时间线、`report_progress`/`report_result`、子代理、排期、目标、present、skill、document、cordis、plugin_manager、MCP、`load_workspace_dependencies` 与未知新工具）逐个 `ctx.tools.restrict({ deny: [name] })` 摘除。预设自带插件工具（read/write/edit/apply_patch/glob/grep/pwsh/read_image/job_*/todo_write/web_*/ask_user_question）不在摘除范围。fail-closed：`getAll` 缺失/抛错/非数组时对已知宿主全局工具静态名单逐个 deny 并写告警，表恢复后经 `tools/change` 按全量补齐；`tools/change` 合并到下一轮微任务重算，已摘不重复 restrict；诊断写 `<DSH_HOME>\logs\orchestrator-tools.log`（config.logFile 可覆盖，写失败不崩）；非法配置不崩也不能放宽白名单；不做前缀匹配。
 - **handoff 预设**：`dsh-handoff.config.preset` 由空串改为 `orchestrator`；已有会话、手动选 standard、指挥开关接管流程不变。`交接预设.test.mjs` 断言 10 条 insert 与 `preset` 配置，并保留空串分支对照。
-- **商讨窗方案文档写权限（G6）**：`lib\common\window-identity.js` 新增 `isDiscussPlanDocumentPath`（只认 `总控\成品\商讨-<主题>\成品\*.md` 五段、直接 `.md` 文件）；`lib\dispatch\guard.js` 只对商讨窗（role=normal、mode=discuss）的 `write`/`edit`/`apply_patch` 放行该路径；shell/document_*/report_progress 仍拒，其他受保护路径、越界、非 `.md`、子目录仍拒；员工/只读探查/总控/普通窗角色不变。测试见 `lib\discuss\tests\P14_商讨方案文档写权限.test.mjs`。
+- **商讨窗方案文档写权限（G6）**：`lib\common\window-identity.js` 新增 `isDiscussPlanDocumentPath`（只认 `总控\成品\商讨-<主题>\成品\*.md` 五段、直接 `.md` 文件）；`lib\dispatch\guard.js` 只对商讨窗（role=normal、mode=discuss）的 `write`/`edit`/`apply_patch` 放行该路径；商讨模式同时放行 `pwsh`/`bash` 等 shell 做查证与最小诊断（属已知残余，不得借它越权写），document_*/report_progress 与其他受保护路径、越界、非 `.md`、子目录仍拒；未知模式关闭 shell，员工/只读探查/总控/普通窗角色不变。测试见 `lib\discuss\tests\P14_商讨方案文档写权限.test.mjs`。
 - **自测**：`lib\presets\tests\P14_总控预设与白名单闸.test.mjs`（静态结构 + 白名单/fail-closed/tools-change/日志/非法配置 8 条）、`lib\discuss\tests\P14_商讨方案文档写权限.test.mjs`（路径矩阵 4 条）；`P270` 提示基线未改。真机总控窗工具集合、`<available_skills>` 消失与 `contextBreakdown.toolsTokens` 对比押后到宿主重启后核对。

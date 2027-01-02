@@ -73,8 +73,8 @@
 
 总控窗每轮系统提示由两段组成，均由 `lib\switch\settings-section.js` 注册（同一身份判定）：
 
-- `command-deck:settings`（order 9000）：〔多智能体工作台｜本机设置，每轮重算〕，含本窗身份 / 完全接管 / 执行容量行与统一工作法块（工1–工6，唯一完整规范，正文以 `settingsSectionText()` 源码为准）；`allowWorkerSkills` 开时在容量行后多一行「员工技能授权」。
-- `command-deck:orchestrator-rules`（order 9003）：〔多智能体工作台｜总控专属规则，按总控身份注入〕（取舍原则、授权、一轮怎么走、怎么说），末尾「工具速查」节来自 `lib\common\工具速查.js` 的总控文本。
+- `command-deck:settings`（order 9000）：〔多智能体工作台｜本机设置，每轮重算〕，含本窗身份 / 完全接管 / 执行容量行与统一工作法块（工1–工6，唯一完整规范，正文以 `settingsSectionText()` 源码为准）；`fullAutopilot` 同时决定接管行、工4轮次规则与总控专属规则的授权/停手口径（开：派完或验收完当前批后账本里还有可办事项就在同轮继续处理下一件，并写清可办白名单与停止点；关：派完或验收完当前批即停，两态都保留停止点）；`allowWorkerSkills` 开时在容量行后多一行「员工技能授权」。
+- `command-deck:orchestrator-rules`（order 9003）：〔多智能体工作台｜总控专属规则，按总控身份注入〕（取舍原则、授权、一轮怎么走、怎么说），授权范围与停手/停止点随 `fullAutopilot` 切换，末尾「工具速查」节来自 `lib\common\工具速查.js` 的总控文本。
 
 本文件不再复写提示全文与规则正文；判据、字段与速查以源码和各自测试为准。
 
@@ -337,8 +337,8 @@ P171 曾把分级验收第④步定为直接读取员工回执里的检验结果
 ## P258：规则按角色注入与文档收口（R47）
 
 - **共用与专属分工。** 工程根 `AGENTS.md`（与 `账本\规则模板.md`）只留各窗共用规则：角色识别（〇）、员工侧指针（四）、文件落点（五）、元规则（六）与规则权威入口；总控专属的授权、一轮怎么走、目标与任务授权、交接与待处理、对外汇报全部从根文件迁出，根文件不再含总控专属规则正文。`员工资料\AGENTS.md`（与 `账本\规则模板-员工.md`）只含员工与只读探查规则，指针改指共用规则与插件注入段；员1–员10、探1–探8 正文不动。
-- **按身份注入。** `lib\switch\settings-section.js` 提供 `ORCHESTRATOR_RULES_SECTION_NAME = 'command-deck:orchestrator-rules'`、`ORCHESTRATOR_RULES_SECTION_ORDER = 9003`，导出纯函数 `orchestratorRulesText({ role })` 与整链路 `orchestratorRulesSectionFor(context, sessionId, cwd, headerPreset?)`；在 `registerSettingsSection` 的同一个 `agent/created` 回调、同一个 `agent.ctx.inject(['systemPrompt'])` 与同一个 `promptCtx.effect` 里、对同一扇窗的 `agent` 作用域注册第二段 `systemPrompt.section`（`interpolate: false`，`text` 为每轮现算函数）。P305 起身份判定不再由本模块直接读盘：`orchestratorWindowOf` 经 `contextOf` 取共享 `PromptContext`（同一 `contextOf` 也接设置段与适配段），调 `ctx.identity()` 一次并复用 `总控.接手轮次`；`settingsSectionFor` 与 `orchestratorRulesSectionFor` 共用它，不另写第二套。只有 `role=orchestrator`（本会话等于项目账本 `总控.sessionId`）出字；员工窗、商讨窗、普通窗、子代理窗、未登记 cwd、空会话一律返回空串；登记表/账本缺失或损坏时不输出角色规则/设置/适配，由要求段给简短中性缺口说明；拿不到 `systemPrompt` / `ctx.inject` / `ctx.on` 都静默回空串、不抛、不阻断装配。
-- **不复制，语义自足（P270 后进一步收口）。** 总控专属规则段承接原根文件一/二/三节与方案新口径（完全托管四类范围与停手条件、交接/接班、目标与拆解、待处理、发单六字段、员工质疑、自动化边界、五段固定模板）；交接与待处理写完整通用语义（按本轮要求核心块与工具说明），目标与拆解写完整语义（校验见 dispatch 工具说明），不硬编码任何项目 R 号，避免跨项目同号不同义；工1–工6 的统一工作法块仍只在 `settingsSectionText`，长期要求仍只在 `账本\要求.json`；`要求.json` 与按受众注入行为不变。
+- **按身份注入。** `lib\switch\settings-section.js` 提供 `ORCHESTRATOR_RULES_SECTION_NAME = 'command-deck:orchestrator-rules'`、`ORCHESTRATOR_RULES_SECTION_ORDER = 9003`，导出纯函数 `orchestratorRulesText({ role, fullAutopilot })` 与整链路 `orchestratorRulesSectionFor(context, sessionId, cwd, headerPreset?)`；在 `registerSettingsSection` 的同一个 `agent/created` 回调、同一个 `agent.ctx.inject(['systemPrompt'])` 与同一个 `promptCtx.effect` 里、对同一扇窗的 `agent` 作用域注册第二段 `systemPrompt.section`（`interpolate: false`，`text` 为每轮现算函数）。P35 起 `orchestratorRulesSectionFor` 从同一份装配内共享设置取 `fullAutopilot`，与设置段同轮切换两态文案。P305 起身份判定不再由本模块直接读盘：`orchestratorWindowOf` 经 `contextOf` 取共享 `PromptContext`（同一 `contextOf` 也接设置段与适配段），调 `ctx.identity()` 一次并复用 `总控.接手轮次`；`settingsSectionFor` 与 `orchestratorRulesSectionFor` 共用它，不另写第二套。只有 `role=orchestrator`（本会话等于项目账本 `总控.sessionId`）出字；员工窗、商讨窗、普通窗、子代理窗、未登记 cwd、空会话一律返回空串；登记表/账本缺失或损坏时不输出角色规则/设置/适配，由要求段给简短中性缺口说明；拿不到 `systemPrompt` / `ctx.inject` / `ctx.on` 都静默回空串、不抛、不阻断装配。
+- **不复制，语义自足（P270 后进一步收口）。** 总控专属规则段承接原根文件一/二/三节与方案新口径（完全接管开/关对应的四类范围、同轮续推与停手/停止点条件、交接/接班、目标与拆解、待处理、发单六字段、员工质疑、自动化边界、五段固定模板）；交接与待处理写完整通用语义（按本轮要求核心块与工具说明），目标与拆解写完整语义（校验见 dispatch 工具说明），不硬编码任何项目 R 号，避免跨项目同号不同义；工1–工6 的统一工作法块仍只在 `settingsSectionText`，长期要求仍只在 `账本\要求.json`；`要求.json` 与按受众注入行为不变。
 - **模板与新建工程。** `账本\生成规则模板.py` 的根模板标题改为 `# 本工程的规则（共用）`，只抄共用根规则；员工模板不变。`记账.py init-project` 仅同步注释与帮助口径（共用规则复制到工程根、员工规则与 `.dsh-root` 到 `员工资料\`），行为与文件落点不变。两份活模板由不带 `--发布树` 的生成命令重生成；发布源、清单、zip、版本号与更新说明/指南/安装说明按 R42 保持不动。
 - **真机生效。** 本单只做代码级与文件级验证；运行中的宿主仍加载旧插件与旧提示，四类窗口（总控 / 商讨 / 普通 / 员工）的真机注入需重启宿主后生效，由总控验收后记待处理，不在本单假装已验。
 
@@ -394,10 +394,32 @@ P171 曾把分级验收第④步定为直接读取员工回执里的检验结果
 
 - **新增 `preset-orchestrator`（config id `orchestrator`、name 总控、order 40）**：工具面为常驻 17 + 按开关 7，插件保留/删除清单见 `lib\dispatch\README.md` 的 P14 节；宿主全局工具由 `lib\presets\lib\orchestrator-tools.js` 精确名字白名单闸摘除（9 个放行名、fail-closed、tools/change、诊断日志）。
 - **新总控窗用总控预设**：根 `cordis.patch.yml` 的 `dsh-handoff.config.preset` 改为 `orchestrator`；手动选 standard、已有会话、指挥开关接管行为不变，总控身份仍只看账本 `总控.sessionId` 与工程根 `AGENTS.md`。
-- **商讨窗写方案文档**：守卫只额外放行 `总控\成品\商讨-<主题>\成品\*.md` 的 `write`/`edit`/`apply_patch`；shell 与其他受保护路径仍拒，其他角色不变。总控提示、员工提示与 P270 基线未改。
+- **商讨窗写方案文档**：守卫只额外放行 `总控\成品\商讨-<主题>\成品\*.md` 的 `write`/`edit`/`apply_patch`；商讨模式可用 `pwsh`/`bash` 做查证与最小诊断（属已知残余，不得借它越权写），`document_*`/`report_progress` 与其他受保护路径仍拒，未知模式关闭 shell，其他角色不变。总控提示、员工提示与 P270 基线未改。
 
 ## P330：工1验收人工项不计升级
 
 - **口径拆分。** `lib\switch\settings-section.js` 的 `settingsSectionText()` 工1风险与裁决分「以下必须升级」与「不算升级」：仅人工项（manualChecks）或软判断导致的 needs_human 不算升级，总控读自动回执/证据、按风险抽查关键硬指标后人工裁决、不复跑；autoVerdict 关闭本身不算升级；自动验收还在跑时先等证据，证据未就绪不得 pass。自动证据缺失/未封存/自动验收未运行或失败、封存/哈希/受保护文件不符、候选变化、基线不可信、检查失败/error/timeout/cancelled/输出超限/完整性不确定、改动涉规则/角色权限/账本/迁移/不可逆数据/发布、抽查发现问题仍必须升级（复跑、独立复算或全套重算）。工1分级验收与 pass/conditional/reject 等既有语义不变；不改引擎、账本写入层与状态机。
 - **测试同步。** 新增 `P330_工1人工项不计升级.test.mjs`；`提示结构断言.mjs`、`统一工作法.test.mjs`、`设置注入系统提示.test.mjs`、`P240_自动验收转正.test.mjs`、`P270_提示规则精简与基线.test.mjs` 的工1风险锚点同步；`P270_提示字符基线.json` 由基线脚本重新生成。
- 
+
+## P34：接管自动就绪与《总控接手卡》
+
+- **工程就绪命令。** `记账.py readiness --root <工程根> [--ledger <账本路径>] [--name <项目名>] [--contract-source <契约基线>]` 幂等补齐缺失的 `账本.json`、`要求.json`（`[]`）、`目标树.json`（`{"version":1,"root":{"title":"","subtitle":"","ultimate":null},"goals":[]}`）、`挂账.json`、`决策.json`、`指挥开关.json`；已存在文件先做只读校验（UTF-8、合法 JSON、字段/枚举/容器类型），读不了或结构损坏的项记 `not-ready` 并给出原因，不覆盖、不自动修复。`计划.json` 与 `派发预留.json` 不预建。契约基线缺失时从 `--contract-source` 复制到 `<工程根>\总控\契约\账本-v1.md`，已有不覆盖。stdout 输出一行 JSON（`ok`、`root`、`ledger`、`items`）。
+- **随包契约基线。** 基线固定在插件包 `lib\switch\契约\账本-v1.md`，随根 `package.json` 的 `lib` 进包与发布源；接管链路以插件内绝对路径传给 `readiness --contract-source`，装入工程后是 `<工程根>\总控\契约\账本-v1.md`。文档写当前 `记账.py` 的字段、枚举、状态机、命令与校验，不写历史沿革。
+- **接管主流程。** `lib\switch\index.js` 的 `takeover()` 在写 `总控.sessionId` 成功后依次：执行 `readiness`（只补缺，不撤回身份；受损的 `指挥开关.json` 不覆盖且不打开该会话开关）→ 走既有生成器刷新 `简报.md`、`交接包.md`、`现状.json` 与 `索引\`（`交接包生成.py` 的 `--card-out` 指向临时文件，`接班卡.md` 留给交接换任、不被覆盖）→ 用 `buildHandoffCard()` 生成《总控接手卡》。会话由非总控变为总控的那次（写账本前 `总控.sessionId` 不等于本会话）才异步投递；同会话重复接管不重投；已是总控时跳过账本与开关重写以保留字节。就绪、刷新、投递任一步失败只记日志，不撤回总控身份，不循环重试。
+- **readiness 脚本解析与失败口径。** `resolveReadinessScript()` 按 `context.readinessScript`（测试覆盖）→ 插件包根 `安装\账本\记账.py`（由 `lib\switch\index.js` 位置上推两级推导包根，不写死路径）→ `context.pythonScript`（登记表默认项目的 `记账.py`）选脚本；随包脚本与项目脚本都不存在时返回失败原因。`runReadiness()` 用所选脚本对工程根与账本执行 `readiness --root/--ledger/--name/--contract-source`，失败时在原因里区分：脚本不支持 `readiness` 子命令（保留 `invalid choice` 等关键结尾并提示更新或重装）、找不到可用 Python、找不到可用脚本、readiness 退出非零、输出不是 JSON、脚本返回 `ok:false`。`failedReadiness()` 结果带 `failed:true` 标记，原因由 `condenseReadinessReason()` 压成一行（去换行、折叠空白、限长 180 字并保留关键结尾）。
+- **接手卡纯函数与投递。** `buildHandoffCard({ projectName, root, ledger, readiness })` 返回 `{ text, chars, truncated }`；固定首行 `〔总控接手卡｜自动生成〕`，按方案顺序给项目名、工程根、资料绝对路径（账本/要求/目标树/挂账/决策/契约/交接包）、写入入口与「本次初始化」摘要：就绪成功时写「新建 …；已存在 …；未就绪 …（原因）」，单项未就绪（如结构损坏的 JSON）逐项列名称与原因；整体就绪失败（`failed:true`）时只写一行「本次初始化：就绪失败：<一行原因>（七项未检查）」，不把同一段原始输出重复到七项。不含停点/在跑/待验收/下一步/最近验收结果；整卡按 Unicode 码点 ≤2000，超出依次裁「本次初始化」明细（保原因 → 只保名称 → 只保计数 → 省略）并保留身份、路径与写入入口。`handoffCardMessage()` 用独立 `randomUUID()`、`role:'user'`、`source.kind:'orchestrator-card'`（区别于商讨的 `discuss`）；`deliverHandoffCard()` 只调 `agent.inject()` 与 `sessions.flush(agent.session)`，不调 `wake/followup/steer`，失败一记一次日志（`<DSH_HOME>\logs\总控接手卡.jsonl`，`config.handoffCardLogFile` 可覆盖）。真机注入走宿主 `inject`（`send(...,'next-step', false)`，不唤醒）。
+- **规则入口句。** `lib\switch\settings-section.js` 的 `orchestratorRulesText()` 入口行写明接管时自动收到《总控接手卡》，按卡上的资料路径和写入入口直接开始，无需读项目登记表或翻脚本帮助；仅当卡片缺失、未就绪或需要具体参数时再读现有资料或查 `--help`。`P270_提示字符基线.json` 同步重新测量。
+- **测试。** `lib\switch\tests\P34_接管就绪与接手卡.test.mjs` 覆盖全新目录、已登记缺项补齐、完整数据工程字节不变、受损文件不覆盖、重复接管不重投、换会话投一次、就绪失败不撤回身份、投递失败只记一次日志、卡片纯函数（顺序/绝对路径/截短/缺结果/不写文件）、投递替身只调 inject+flush、`readiness` 命令幂等与契约基线复制、规则入口锚点；`lib\switch\tests\P37_接管随包就绪与失败单行.test.mjs` 覆盖随包/覆盖项/项目脚本解析优先级、旧项目脚本无 readiness 时随包脚本补齐缺项、缺脚本/缺 Python/非 JSON/非零退出的失败分类、整体失败卡片单行不重复原因、损坏项仍列未就绪与原因。
+## P35：完全接管接入轮次规则
+
+- **联动口径。** `lib\switch\settings-section.js` 的 `settingsSectionText()` 与 `orchestratorRulesText()` 共用同一组规则常量：`fullAutopilot=true` 时，工4与授权/停手条款写明派完或验收完当前批后，账本里还有可办事项就在同轮继续处理下一件——可办只认账本已有事实（`计划.json` 的待办计划、进行中目标验收口径里明确未完成的步骤、未清且能直接开工的后续事项），同一环节不重复派，不给自己派账本里没有依据的任务；停止点保留为需用户定方向或补事实、发布/删除/覆盖用户文件（仍停一次）、等回执、只剩真机待验、无可办事项。`fullAutopilot=false`（含缺省/非布尔）时维持现行轮次：指令轮一次批量派发后停、回执轮验收当前批后停、接班轮报现状后停；停手与停止点照旧写明。`orchestratorRulesSectionFor` 与设置段读同一份装配内共享设置的 `fullAutopilot`，两段同一轮一起切换。
+- **范围收口。** 不新增持久化状态、事件、自动续轮机制或工具；不改验收/派发/收件箱实现；可办只取账本已有事实。`README.md` / `README.en.md` 同步两态说明。
+- **测试与基线。** `统一工作法.test.mjs`、`设置注入系统提示.test.mjs`、`P262_规则精简落地.test.mjs`、`P258_规则按角色注入.test.mjs`、`P230_回执同轮逐张验收注入.test.mjs`、`P270_提示规则精简与基线.test.mjs`、`P248_总控回执收件箱.test.mjs` 与 `lib\common\tests\P288_每轮提示共享上下文.test.mjs` 覆盖开态同轮续推+可办白名单+停止点、关态现行停下与两态注入一致；`提示结构断言.mjs` 的工4公共锚点只留两态共有项；`P270_提示字符基线.json` 由 `P270_基线更新.mjs` 按开态重新生成。
+- **真机生效。** 本单只做代码、文档与可复跑测试；宿主重启装载新版插件后，总控窗注入文本与真实续推行为需在真机确认，列为宿主生效项。
+
+## P37：接管随包就绪与失败提示修正
+
+- **随包 readiness 脚本。** `resolveReadinessScript()` 的优先级为 `context.readinessScript`（测试覆盖）→ 插件包根 `安装\账本\记账.py`（由本文件位置上推两级推导，不写绝对路径）→ `context.pythonScript`；`runReadiness()` 用随包脚本对工程根与账本执行 `readiness`，已有文件只读校验不改字节，缺项一次补齐。随包脚本不存在或运行时失败，原因里区分脚本不支持 `readiness`、找不到 Python、找不到脚本、退出非零、输出不是 JSON，并给出更新项目脚本、重装插件或配置 Python 的下一步。
+- **整体失败单行摘要。** `failedReadiness()` 结果带 `failed:true`；`condenseReadinessReason()` 去换行、折叠空白、限长 180 字并保留 `invalid choice` 等关键结尾；`buildHandoffCard()` 在整体失败时只输出「本次初始化：就绪失败：<一行原因>（七项未检查）」，不逐项重复原始用法输出；单项未就绪仍逐项列名称与原因，整卡 2000 字上限与降级变体保留。
+- **派发启动消息提示。** `lib\dispatch\flow.js` 的 `briefOf()` 在「发单文件：<路径>」行后固定加一行「发单全文已附在下面，无需再读该文件；它仅供留档与验收引用。」，实施与只读探查两种启动消息一致；下方完整发单全文、留档与封存结构不变。
+- **测试。** `P37_接管随包就绪与失败单行.test.mjs` 覆盖解析优先级、旧项目脚本无 readiness 时随包脚本补齐缺项、整体失败单行不重复、损坏项未就绪原因与各失败分类；`P34_接管就绪与接手卡.test.mjs` 的失败卡片断言同步为单行摘要；`lib\dispatch\tests\流程事件.test.mjs` 断言新提示位于路径行之后、完整发单只附一次、两种任务类型一致。

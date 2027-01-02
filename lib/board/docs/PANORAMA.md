@@ -30,7 +30,7 @@ P183 正式资产哈希、字节数与逐项变换记录在 `panorama/baseline.j
   列宽相邻让位/键盘/双击/重置、要求分组筛选与详情、要求目标级联树、决策与待办多选树/搜索/分页/详情。
 - **数据边界**：注入真实 bundle；不恢复 P176 移除的 `REQ_SRC`、`REQ_OVERRIDE_KEY`、`reqOverrides`、
   `persistCurrentReqs`、`applyReqOverride` 等演示覆盖链路；`localStorage` 只有 `dsh-deck:prefs:v1`
-  界面偏好（导航开合、上次项目、列宽），不存任何要求/目标业务数据。
+  界面偏好（导航开合、页面内上次切换的项目记录、列宽），首屏默认不取该记录，不存任何要求/目标业务数据。
 - **要求写操作（P183）**：添加、编辑、停用/启用、补充说明、关联目标全部恢复；`reqResetDemo`
   继续隐藏禁用（演示用还原入口不进入正式页）；保存只经同源 `POST`，成功才用服务端回读 bundle 重画；
   失败保留原数据与表单内容并就地显示可读原因；无假保存/假停用。
@@ -49,7 +49,7 @@ P183 正式资产哈希、字节数与逐项变换记录在 `panorama/baseline.j
   `judgeState/switchGate`；三种写 op 另由 `authorizePanoramaSave` 只认各项目总控。
   `ledger` 仍只是登记表白名单内的诊断参数；无 cwd、未登记、坏账本拒绝且不构建项目 bundle。
 - `GET /api/p2-board?view=panorama&format=json` → `200`：
-  `{ schemaVersion:1, readOnly:true, writable:true, defaultProject, viewerSessionId, generatedAt, projects:[...] }`。
+  `{ schemaVersion:1, readOnly:true, writable:true, defaultProject, defaultProjectKey, viewerSessionId, generatedAt, projects:[...] }`。
   `readOnly:true` 表示这是一份读到的快照；写操作走独立 POST，不在 GET 上发生。
 - `GET /api/p2-board?view=panorama` → `200 text/html`，内联同一份 bundle 与最终前端资产；无外链脚本/样式/网络。
 - `GET /api/p2-board?view=panorama&op=evidence-document`：P199 受控只读凭据文档/决策记录入口（详见 P199 一节）。
@@ -62,6 +62,7 @@ P183 正式资产哈希、字节数与逐项变换记录在 `panorama/baseline.j
 | 字段 | 含义 |
 | --- | --- |
 | `name/batch/tagline/snapshotAt/id` | 当前登记项目的页眉事实（`snapshotAt` 为采集时刻） |
+| `projectKey/current` | `projectKey` 是该项目在本次快照里的稳定唯一键（按登记账本规范化路径派生，重复登记加序号）；`current=true` 只标服务端认定的当前会话所属项目，重名项目也不混淆 |
 | `meta` | 计数（环节/未清待处理/决策/要求/目标）、正式说明、推导口径、`goalTreeState`；不设 `demo:true` |
 | `root` | 项目根显示信息；`ultimate` 只来自正式目标树根原话，没有则 `null`；`placeholder=!hasGoalTree` |
 | `canSaveRequirements` | 只有**那个项目自己账本**的 `总控.sessionId === 请求会话` 且会话非空才为 `true`；其它窗口（含员工/普通/商讨/旧员工窗）跨项目的只读 bundle 恒为 `false`；占位项目恒为 `false` |
@@ -146,7 +147,7 @@ P183 正式资产哈希、字节数与逐项变换记录在 `panorama/baseline.j
 - **执行**：服务端只调用 `state.ledgerFile` 同目录的 `记账.py save-requirement`（参数数组：`--id/--要求/--强度/
   --状态/--补充说明/--关联目标 <JSON数组>/--by <当前会话>`），只把请求体里给出的字段传给脚本。
 - **成功回包**：`200 { ok:true, id:<新增分配或编辑的 R#>, output, ...重新从磁盘 buildModel 后的完整 bundle }`
-  （含 `projects/defaultProject/generatedAt/viewerSessionId` 等，与 GET `format=json` 同形，另有 `ok/id`）。
+  （含 `projects/defaultProject/defaultProjectKey/generatedAt/viewerSessionId` 等，与 GET `format=json` 同形，另有 `ok/id`）。
   回读与写入在同一次请求内完成，不是内存拼假。
 - **业务失败**（脚本校验拒绝/脚本退出非 0/脚本缺失等）：`200 { ok:false, error:<可读原因> }`，不带 bundle；
   前端按 `ok` 判定并就地显示原因（不返回 4xx，避免浏览器把可预期的校验失败记成网络控制台错误）。
@@ -167,7 +168,7 @@ P183 正式资产哈希、字节数与逐项变换记录在 `panorama/baseline.j
 - **关联三态**：发送选中项的稳定内部 id 集合（按目标显示顺序去重保序）；勾父框选中自身与全部后代；取消某子框父框半选、
   父级仍保留在集合中；补齐整支父框恢复实心；取消父框清空整支；全局适用保存时发送空数组并删除 `关联目标` 字段；
   历史只关联父目标的记录打开显示父级半选、后代未选，只打开不修改不扩写，实际保存按新复选集合落盘；无目标树项目只能全局。
-- **成功更新**：`adoptBundle(result)` 用服务端回读 bundle 替换当前数据并 `loadProject(DATA.name)` 重画当前项目（保留当前视图与
+- **成功更新**：`adoptBundle(result)` 用服务端回读 bundle 替换当前数据并按 `DATA.projectKey || DATA.name` 调用 `loadProject` 重画当前项目（保留当前视图与
   要求筛选/搜索），卡片分组、同排等高、统计、筛选计数、导航徽章、目标详情关联要求同步更新；成功 toast 提示实际编号/状态。
 - **刷新恢复**：页面重新加载从真实 `要求.json`/`目标树.json` 重建同一份 bundle；不读任何本地业务缓存。
 - **键盘/无障碍**：Enter 打开新增并聚焦正文、Esc/遮罩/关闭/取消不保存；树仍为 `role=tree`/`treeitem`、
@@ -229,13 +230,17 @@ P183 正式资产哈希、字节数与逐项变换记录在 `panorama/baseline.j
 - `projects` 严格按登记表顺序。当前项目必须已过 `resolve()` 的 GET 读门（`judgeReadState`）。
 - **P227 全项目只读口径**：只要请求能只读命中至少一个已登记且账本可读的工程，就对登记表所有
   项目按各自真实账本 `buildModel` 构造成只读 bundle：总控、员工、普通窗、商讨窗、旧员工窗无差别。
-  无目标树项目照实 `goalTree.state="missing"`、空项目给真实空状态；默认项目仍是请求 cwd 命中的工程，
+  无目标树项目照实 `goalTree.state="missing"`、空项目给真实空状态；默认项目是请求 cwd 命中的工程，
   跨项目选择器可切到任一其它登记项目。`canSaveRequirements` 逐项目只在请求会话等于该项目总控时为 true。
   写提交后回读 bundle 也使用同一抓取逻辑。
 - 坏账本、登记表缺根或账本的其它项目，对谁都只返回不可读占位：`readError`、`sourceKind:"unavailable"`、
   空 `tasks/goals/requirements/debts/decisions`，不带任何账本字段或路径；`canSaveRequirements:false`、`rootPath:""`。
-- `loadProject(name)` 立即重置展开/选中/筛选/详情并重新绘制当前项目；切换时关闭要求弹窗、清空旧详情 DOM，
-  不混入上一个项目的目标、要求、待办或决策。界面偏好只存项目名，不存业务数据；刷新后按同一 bundle 重新取项目。
+- `loadProject(ref)` 立即重置展开/选中/筛选/详情并重新绘制当前项目；切换时关闭要求弹窗、清空旧详情 DOM，
+  不混入上一个项目的目标、要求、待办或决策。界面偏好只存页面内切换记录，不存业务数据；刷新后按同一 bundle 重新取项目。
+  每个 `projects[]` 项带唯一 `projectKey`，当前请求项目带 `current:true`；顶层 `defaultProjectKey` 对应它。
+  首屏按 `current:true`（其次 `defaultProjectKey`，再其次唯一匹配的 `defaultProject`）打开，`prefs.project` 不决定首屏；
+  页面内切换按 `projectKey` 生效并只记录本次选择，不改下次打开默认。重名或不可读登记项各有唯一键，不串数据；
+  名称有歧义时不得误选，回退当前项目。
 - 直接请求无 cwd/会话查无 cwd、cwd 不命中登记根、命中但账本不可读时，返回既有 `ok:false` 原因
   （`未绑定会话` / `项目未登记` / `账本不存在`）或状态页，不返回任何项目的 bundle/账本内容。
 - 写要求比读再收紧一层：只有目标项目自己账本的 `总控.sessionId === 本会话` 能写；员工、普通、商讨、
@@ -372,7 +377,7 @@ P189 按用户 2026-12-21 21:55 真机反馈修四处；不重启宿主、不打
 | 普通/查无此会话 | 顶层安全拒绝 | — | — | — | — |
 | 无会话（无 cwd） | 顶层 `未绑定会话` | — | — | — | — |
 
-- 前端：`loadProject(name)` 用同一份内联 `BUNDLE.projects` 切换 DATA，不新增请求/身份；只读项目写位 false 时
+- 前端：`loadProject(ref)` 用同一份内联 `BUNDLE.projects` 按 `projectKey` 切换 DATA，不新增请求/身份；只读项目写位 false 时
   `reqAddBtn` 禁用、启停按钮 disabled、恢复入口不渲染；只读/终态卡片与详情改输出 `data-req-view`
   （「查看 · 只读/已终态」）打开只读弹窗，`data-req-edit` 只为真正可写且非终态的本项目总控渲染。
 - 实测（临时六项目副本：甲=C1、乙=C2、丁=C1、空=C3、坏账本=C3、缺项）：C1 指针点乙看到「乙专用环节」

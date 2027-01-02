@@ -23,7 +23,7 @@ AgentDesk 是运行在 DeepSeek Harness（DSH）里的多智能体协作插件�
 - **交接降步**：交接时把接班卡与交班纪要内嵌进新总控的启动首条消息；新总控首轮读消息即报现状，真机实测 1 步完成。
 - **工具面裁剪与白名单**：总控预设只保留 17 个常驻工具加按开关的 7 个，宿主全局工具按精确名字白名单放行；总控工具从 32 个收到 18 个，工具定义从 10,526 降到 4,752 Token/步（宿主 token-meter 口径：工具 schema JSON 字符数 ÷4 + 4；旧值取自上述实测样本，新值按本轮真机请求头同公式计算）。员工、只读探查、商讨预设同样静态裁剪各自的工具面。
 - **提示词与规则单源**：规则只写当前最终状态，不保留旧版与兼容沿革；注入提示字符基线只减不增。
-- **证据外置与预检前移**：自动证据存到工程外的 store；发单在开窗前先预检封存清单与发单规格，不合格直接拒绝且零副作用，少开废窗、少重跑。
+- **证据外置与预检前移**：自动证据存到工程外的 store；`dispatch` 与 `dispatch_stage` 都在开窗前（`dispatch_stage` 在占号前）预检封存清单与发单规格，不合格整单拒绝且零副作用；存在 `dsh-checks` 而封存被跳过时派发结果给可见告警。
 
 | 机制 | 怎么省 | 数据口径 |
 | --- | --- | --- |
@@ -79,9 +79,9 @@ AgentDesk 是运行在 DeepSeek Harness（DSH）里的多智能体协作插件�
 
 ### 从 npm 源安装（推荐）
 
-1. 在 DSH「插件 → 添加插件」里填 `@peiqi000/agentdesk`；或在 profile（`<DSH_HOME>\profiles\<profile>\package.json`）的 `dependencies` 里加 `"@peiqi000/agentdesk": "1.7.1"`，并在 `dsh.profile.bundles` 里加 `@peiqi000/agentdesk`。
+1. 在 DSH「插件 → 添加插件」里填 `@peiqi000/agentdesk`；或在 profile（`<DSH_HOME>\profiles\<profile>\package.json`）的 `dependencies` 里加 `"@peiqi000/agentdesk": "1.7.2"`，并在 `dsh.profile.bundles` 里加 `@peiqi000/agentdesk`。
 2. 在 profile 目录重装依赖（例如 `pnpm install`），重启宿主。
-3. 自检：设置 → 插件里能看到 `@peiqi000/agentdesk`、**1.7.1** 且已启用；设置页有「AgentDesk」分区；预设列表里有「员工」「商讨」「总控」；总控窗输入框左侧有「指挥」按钮；会话行「⋯」菜单里有「商讨」。
+3. 自检：设置 → 插件里能看到 `@peiqi000/agentdesk`、**1.7.2** 且已启用；设置页有「AgentDesk」分区；预设列表里有「员工」「商讨」「总控」；总控窗输入框左侧有「指挥」按钮；会话行「⋯」菜单里有「商讨」。
 
 ### 从发布 zip 离线安装
 
@@ -110,7 +110,7 @@ AgentDesk 是运行在 DeepSeek Harness（DSH）里的多智能体协作插件�
 
    它会在 `<工程根>\账本\` 放齐 `账本.json`、`挂账.json`、`决策.json`、`指挥开关.json` 与账本脚本，生成或补写工程根 `AGENTS.md` 的共用规则块（总控专属规则由插件按总控身份注入，不进根规则），在 `员工资料\` 下建 `AGENTS.md`（已有不覆盖）与 `.dsh-root`（指令根标记），并把项目登记到 `<DSH_HOME>\storages\指挥项目.json`。包内 `安装\账本\` 同时带 `规则模板.md` 与 `规则模板-员工.md` 两份模板供对照。
 
-2. **开总控窗并接管**。在工程根下新建或打开一个会话，点输入框左侧的「指挥」按提示确认接管，本会话就成为该项目的总控。可在设置页调整「完全接管」「执行容量」（`maxRunningWindows` 为 1–8 的整数；1=串行；新安装缺省 1，旧文件按共享解析器兼容读取）。普通派发与事件派发共用同一容量池；同文件/同目录或拿不准排队。
+2. **开总控窗并接管**。在工程根下新建或打开一个会话，点输入框左侧的「指挥」按提示确认接管，本会话就成为该项目的总控。可在设置页调整「完全接管」「执行容量」（`maxRunningWindows` 为 1–8 的整数；1=串行；新安装缺省 1，旧文件按共享解析器兼容读取）。完全接管开时，派完或验收完当前批后账本里还有可办事项就在同轮继续处理下一件；关时派完或验收完当前批即停。普通派发与事件派发共用同一容量池；同文件/同目录或拿不准排队。
 
 3. **总控发单派活**。用 `dispatch_stage` 单入口派新单：`content` 六字段，自动分配编号→写发单→开窗→登记→投递（`goalId` 必填，可选 `writePaths`/`newChildGoal`/`requireMostSpecific`，字段以工具 schema 为准）。需要先写已编号发单时用 `记账.py reserve-stage` 取号 + `dispatch` 的 `kind:'new'`（同一 `requestId` 与 `itemKey`）；按标题带号的入口可用。发单写法、判据、一单一窗与封存 `dsh-checks` 的要求见总控每轮提示与工具 schema；员工窗默认用「员工」预设。
 
@@ -152,11 +152,11 @@ acceptance:
 
 - **设置文件**：`<DSH_HOME>\storages\超级智能体-设置.json`（兼容运行时的文件名，请勿改名）。主要键：`hideWorkerRows`、`fullAutopilot`、`notifyOnWorkerIdle`、`handoffAtContextPercent`（0 关闭，或 30/40/50/60/70/80；推荐档 50%）、`allowParallelDispatch`（旧兼容镜像，由容量写入生成，不单独展示）、`maxRunningWindows`（执行容量 1–8；新安装缺省 1；旧文件仅在 `capacityVersion` 缺失时按 `allowParallelDispatch` 兼容：旧开关开且缺上限=6、合法上限=该值、旧开关关/缺失或上限非法=1+提示；新格式 `capacityVersion:2` 只认合法 1–8）、`receiptBatchSize`（总控回执收件箱每批最多条数，1–4，缺省 2；内部调优）、`allowWorkerSkills`（缺省 false）、`gitEnabled` / `gitManagedPaths` / `gitMode` / `gitAutoPush`（缺省 false / [] / acceptance / false），以及员工默认模型三键 `defaultProvider` / `defaultModel` / `defaultReasoningEffort`。设置页可读写，坏值不写入；仅显式容量写入才生成 `capacityVersion:2` 并升级旧文件，读旧文件不写盘；设置改动经同步通道生效，部分设置注明「重启宿主后生效」。
 - **项目登记表**：`<DSH_HOME>\storages\指挥项目.json`，每项 `{名,根,账本}`；各处按会话 cwd 命中的条目解析工程根与账本，不回落固定路径。
-- **统一工作法**：总控每轮系统提示自动带统一工作法块（缺省 13 行，唯一权威在 `lib\switch\settings-section.js`）、总控专属规则段与角色工具速查；适配提醒只在需要适配或契约越界时按需输出。其他窗不加载总控规则与速查。自动交接推荐档 50%。
+- **统一工作法**：总控每轮系统提示自动带统一工作法块（缺省 13 行，唯一权威在 `lib\switch\settings-section.js`）、总控专属规则段与角色工具速查；完全接管开关同步决定工4与授权/停手段的轮次口径：开时同轮继续处理可办事项并保留停止点，关时派完或验收完当前批即停；适配提醒只在需要适配或契约越界时按需输出。其他窗不加载总控规则与速查。自动交接推荐档 50%。
 - **派发单入口**：根 `cordis.patch.yml` 的 `dsh-dispatch.config.dispatchEvent` 默认 `true`，`dispatch_stage` 注册为总控派新单的入口；`dispatchEvent:false` 时关闭 `dispatch_stage`，走 `记账.py reserve-stage` + `dispatch` 两步。`acceptEvent` / `goalEvent` 默认 `false`；员工/只读探查/商讨预设由 deny 列表摘除 `dispatch_stage`，执行时只允许本项目总控。
 - **要求入账**：长期要求以 `账本\要求.json`（R 编号）为权威；入账、改写、停用与恢复的规则见总控提示工5，命令与字段见 `记账.py --help`。
 - **凭据登记**：验收后凭据登记见总控提示工1凭据登记与 `记账.py set-evidence --help`。
-- **发单即收工**：轮次与派发见总控提示工4；回执收件箱每批最多 `receiptBatchSize` 条（缺省 2，认 1–4），剩余回执由插件空闲时自动投下一批，实现见 `lib\dispatch\README.md`。
+- **轮次与派发**：指令轮/回执轮/接班轮与停止点见总控提示工4；可办只认账本已有事实（待办计划、进行中目标验收口径里明确未完成的步骤、未清且能直接开工的后续事项）；回执收件箱每批最多 `receiptBatchSize` 条（缺省 2，认 1–4），剩余回执由插件空闲时自动投下一批，实现见 `lib\dispatch\README.md`。
 - **插件适配提醒即待办**：总控窗出现〔多智能体工作台｜插件适配提醒〕且「是否需要适配：是」或契约越界时，总控本轮必须处理、不当背景略过；需改规则/脚本的，当场列将改文件与命令给用户确认，确认后按 [更新指南](更新指南.md) 完成适配并用 `记账.py set-adapter` 登记。未登记≠无需适配；未登记或越界期间提醒每轮重复。
 - **总控回执收件箱**：发往项目总控的回执类消息先进队列 `<DSH_HOME>\storages\总控回执收件箱.json`（原子写、重启恢复），按 `receiptBatchSize` 分批合成一条消息投给总控；总控 `running` 时不投，空闲时自动投下一批。投递失败保留并有限重试 3 次；已终态环节的过期回执/通知丢弃并记日志。`no-receipt-file`（员工窗末条消息未识别到 `回执.md` 路径）仍按免自检口径跳过不发，只记一行 `receipt-skipped`。
 - **员工、商讨、总控与普通窗**：员工预设静态裁剪掉总控与 Git 工具；总控预设只保留总控工具面并按精确名字白名单摘除其余宿主全局工具（`lib\presets\lib\orchestrator-tools.js`）；员工/只读探查规则以 `员工资料\AGENTS.md`（员1–员10、探1–探8）为准；工具用法见按角色注入的速查（`lib\common\工具速查.js`）；角色权限实现见 `lib\common\window-identity.js` 与各模块 README。商讨窗只额外获准写 `总控\成品\商讨-<主题>\成品\*.md` 方案文档，其他受保护路径照旧拒。
@@ -167,7 +167,7 @@ acceptance:
 
 ## 兼容性/契约
 
-- 当前插件版本 **1.7.1**，兼容契约 `current = 1`、`minSupported = 1`，支持契约 `[1, 1]`；契约声明唯一来源是包内 `package.json` 的 `dsh.contract`。
+- 当前插件版本 **1.7.2**，兼容契约 `current = 1`、`minSupported = 1`，支持契约 `[1, 1]`；契约声明唯一来源是包内 `package.json` 的 `dsh.contract`。
 - 账本脚本需要 Python 3.8+，六份脚本与两份规则模板要放在同一目录（`init-project` 会一次放齐）；插件本体只依赖宿主提供的 Node.js 20+ 与 DSH 接口。
 - 升级指南与版本对应表见 [更新指南](更新指南.md)；各版本变更见 [更新说明](更新说明.md)。
 - 契约 1 内只做向后兼容增量；项目以 `账本\插件适配.json` 登记已适配契约，只由本项目总控用 `记账.py set-adapter` 写（`show-adapter` 只读查看）。
